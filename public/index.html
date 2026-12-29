@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<title>Snacks</title>
+<meta name="theme-color" content="#f3f7f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#11181a" media="(prefers-color-scheme: dark)">
+<link rel="preload" href="/fonts/pixelify-sans-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/press-start-2p.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<header class="bar">
+  <h1 id="title" tabindex="-1">Snacks</h1>
+  <div id="tools"></div>
+</header>
+<p id="offline" role="status"></p>
+<main id="home"><p class="muted">Opening your fridge…</p></main>
+<dialog id="panel" aria-labelledby="panel-title"></dialog>
+<dialog id="warn" aria-labelledby="warn-title"></dialog>
+<div id="toast" role="status"></div>
+</body>
+</html>
