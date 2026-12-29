@@ -84,6 +84,20 @@ Every change goes through `store.act(name, args, { who, rev? })`. It runs in one
 
 Amounts add up across common units (g/kg/oz/lb and tsp/tbsp/cup/ml/l). Units that can't be converted never merge silently.
 
+Choices made while building Core:
+
+- `act` returns the state below plus `label`, and `shoppingList` (`[{ name, amount, unit }]`), `recipeId` or `stockId` where they apply. `preview` also returns the `rev` it was based on, and takes `{ rev }` to refuse a stale one. `gives` is `{ portions, goodUntil }`.
+- `saveRecipe` args are the recipe's own fields, plus `id` to update. An update may leave out fields that don't change.
+- A recipe's `keeps` is used only for food the table doesn't have. Renaming a recipe or changing its icon, link or steps shows on planned batches; amounts, portions and `cookedDays` don't change.
+- Planning never uses past-date spares.
+- If only part of an item arrives, the rest stays on the way. Food that came for a batch still waiting is held for it, not shown as spare. `amount: 0` means missing.
+- A `goodUntil` equal to the date the form was showing isn't treated as a package date, so changing only the place gets the right date.
+- Cancelling takes the newest batches first. Food already put away for them becomes spare.
+- `cook` prefers any batch with nothing frozen, then the one that spoils first. A grid slot's date, limits and ingredients describe that same batch.
+- Moving or thawing past-date food keeps its old date.
+- `throwOut` removes the soonest dates first. `count` defaults to 1, or for a spare is an amount and defaults to all of it.
+- `setSpare` `amount` is the spare part only, as `state.spares` shows it, so it can't cut into what meals have set aside. 0 removes the spare. With `stockId`, fields left out stay the same, and correcting anything but the amount of a shared pack gives the spare its own entry.
+
 ### State
 
 `store.state()`, also returned by `GET /api/state`:
@@ -119,7 +133,7 @@ An array of 16 strings, each 16 characters. `.` is transparent. The palette is i
 
 - `GET /` and static files from `public/`, with no path escapes
 - `GET /api/state`, `GET /api/palette`, `GET /api/health` → `{ ok: true, app: "snack-inventory" }`
-- `POST /api/preview/:action` and `POST /api/act/:action`, JSON body `{ args, rev }`. `rev` is required for `cook`, `eat`, `throwOut` and `cancelBatches`, so a double tap can't remove two. Stale → 409 with the fresh state.
+- `POST /api/preview/:action` and `POST /api/act/:action`, JSON body `{ args, rev }`. `rev` is required for `cook`, `eat`, `throwOut` and `cancelBatches`, so a double tap can't remove two. Stale → 409 with the fresh state. Errors are `{ error: { code, message }, state? }`.
 - `GET /api/events`: server-sent events that send `{ rev }` when anything changes, including changes from the MCP process (poll `PRAGMA data_version` about once a second), so the phone updates by itself.
 - There is no login by the user's choice. Still protect against other websites: accept POST only as `application/json`, reject a cross-site `Origin`, and reject `Host` values that aren't an IP address, `localhost`, a bare hostname or `*.local`.
 
