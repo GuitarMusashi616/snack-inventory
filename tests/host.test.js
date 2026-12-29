@@ -83,6 +83,11 @@ test('start runs in the background, a second start reports it, and stop ends it'
   if (process.platform === 'linux') {
     const session = readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ')[1].split(' ')[3]
     assert.equal(Number(session), pid, 'has its own session, so closing the terminal leaves it running')
+    const scoped = spawnSync('systemd-run', ['--user', '--scope', '--quiet', '--collect', 'true']).status === 0
+    if (scoped) {
+      const group = (id) => readFileSync(`/proc/${id}/cgroup`, 'utf8')
+      assert.notEqual(group(pid), group('self'), 'has its own systemd scope, so closing the session leaves it running')
+    }
   }
 
   const second = host(['start'])

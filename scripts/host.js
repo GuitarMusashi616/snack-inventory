@@ -5,7 +5,7 @@
 //   PORT             the server's port (default 4748)
 //   SNACKS_RUN_DIR   where the pid file and log go (default data/run)
 //   SNACKS_SERVER    the server file to run (default src/server.js)
-import { execFileSync, spawn } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import {
   closeSync, mkdirSync, openSync, readFileSync, rmSync, rmdirSync, statSync, writeFileSync,
 } from 'node:fs'
@@ -141,6 +141,18 @@ function takeLock() {
   }
 }
 
+/**
+ * The command that runs the server. systemd ends everything a Claude Code session or terminal
+ * started when that session closes, detached or not, so where possible the server gets its own scope.
+ */
+function serverCommand() {
+  const command = [process.execPath, SERVER]
+  if (process.platform !== 'linux') return command
+  const scope = ['systemd-run', '--user', '--scope', '--quiet', '--collect']
+  const works = spawnSync(scope[0], [...scope.slice(1), 'true'], { stdio: 'ignore', timeout: 5000 }).status === 0
+  return works ? [...scope, ...command] : command
+}
+
 async function launch() {
   const running = ourServer()
   if (running) {
@@ -161,8 +173,9 @@ async function launch() {
       + `To see which one: ss -ltnp 'sport = :${PORT}'`)
   }
 
+  const [file, ...args] = serverCommand()
   const log = openSync(LOG_FILE, 'w')
-  const child = spawn(process.execPath, [SERVER], {
+  const child = spawn(file, args, {
     cwd: ROOT,
     env: { ...process.env, PORT: String(PORT) },
     detached: true, // Its own session, so closing the terminal doesn't stop it.
@@ -174,17 +187,23 @@ async function launch() {
   child.once('error', () => { exited = true })
   child.unref()
 
-  const details = child.pid && describeProcess(child.pid)
-  const server = details && { pid: child.pid, port: PORT, ...details }
-  if (server) writeFileSync(PID_FILE, JSON.stringify(server))
+  // systemd-run turns into the server, keeping its pid, so wait for that before recording the command.
+  let server = null
+  const record = () => {
+    const details = child.pid && describeProcess(child.pid)
+    if (!details?.command.startsWith(process.execPath)) return
+    server = { pid: child.pid, port: PORT, ...details }
+    writeFileSync(PID_FILE, JSON.stringify(server))
+  }
 
   for (const end = Date.now() + START_TIMEOUT; !exited && Date.now() < end; await sleep(100)) {
-    if (await healthy(PORT) && !exited) {
+    if (!server) record()
+    if (server && await healthy(PORT) && !exited) {
       console.log('Snack inventory is running.')
       return PORT
     }
   }
-  if (!exited && server) await end(server)
+  if (!exited && child.pid) await end(server ?? { pid: child.pid, ...describeProcess(child.pid) })
   forget()
   const tail = readFileSync(LOG_FILE, 'utf8').trim().split('\n').slice(-15).join('\n')
   throw new Problem(`Snack inventory ${exited ? 'stopped while starting' : "didn't answer in time"}.\n${tail}\nLog: ${LOG_FILE}`)
