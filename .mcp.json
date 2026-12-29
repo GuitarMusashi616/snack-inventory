@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "snack-inventory": {
+      "command": "node",
+      "args": ["src/mcp.js"]
+    }
+  }
+}
