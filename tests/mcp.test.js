@@ -51,13 +51,21 @@ async function connect(t) {
     phone: () => (other ??= openStore({ path })),
   };
 }
+const codeIn = text => /confirm_code "(\w+)"/.exec(text)[1];
 const idIn = (text, kind = 'recipeId') => Number(new RegExp(`${kind} (\\d+)`).exec(text)[1]);
 
 test('lists every tool, with usable schemas, and leaves the database alone until one is called', async t => {
   const { client, path, ok } = await connect(t);
   const { tools } = await client.listTools();
   const named = Object.fromEntries(tools.map(tool => [tool.name, tool]));
-  assert.ok(['get_fridge', 'get_recipe', 'save_recipe', 'plan_batches', 'put_away', 'thaw', 'set_spare', 'undo', 'redo'].every(name => named[name]));
+  assert.deepEqual(Object.keys(named).sort(), ['cancel_batches', 'cook_batch', 'eat_portion', 'get_fridge', 'get_recipe', 'plan_batches', 'put_away',
+    'redo', 'save_recipe', 'set_spare', 'thaw', 'throw_out', 'undo']);
+  assert.deepEqual(tools.filter(tool => tool.annotations.readOnlyHint).map(tool => tool.name).sort(), ['get_fridge', 'get_recipe']);
+  for (const name of ['cook_batch', 'eat_portion', 'throw_out', 'cancel_batches']) {
+    assert.equal(named[name].annotations.destructiveHint, true);
+    assert.ok(named[name].inputSchema.properties.confirm_code);
+    assert.ok(!named[name].inputSchema.required.includes('confirm_code'));
+  }
   // Claude Code cuts descriptions off at 2 KB.
   for (const tool of tools) assert.ok(tool.description.length > 40 && tool.description.length < 2000, tool.name);
   assert.ok(client.getInstructions().length < 2000);
@@ -119,4 +127,80 @@ test('plans around spares, puts away with changes, thaws and corrects spares', a
   await fails('set_spare', { stockId: left, amount: 0 }, /use throw_out/);
   await fails('set_spare', { stockId: idIn(spare, 'stockId') + 500, amount: 1 }, /There is no spare/);
   assert.ok(phone().state().history.every(entry => entry.who === 'claude'));
+});
+
+/** A fridge with 2 batches of BLT ready, saved, planned and put away through the tools. */
+async function stocked(t) {
+  const it = await connect(t);
+  const recipeId = idIn(await it.ok('save_recipe', BLT));
+  await it.ok('plan_batches', { items: [{ recipeId, batches: 2 }] });
+  await it.ok('put_away');
+  const count = kind => it.phone().state().meals.find(meal => meal.kind === kind)?.count ?? 0;
+  return { ...it, recipeId, count };
+}
+
+test('cooks, eats and undoes, each removal after a preview', async t => {
+  const { ok, phone, recipeId, count } = await stocked(t);
+  const before = phone().rev();
+  const preview = await ok('cook_batch', { recipeId });
+  assert.match(preview, /PREVIEW ONLY[^]*Cook 1 batch of BLT[^]*- Bacon, 6 slices[^]*2 now, 1 after[^]*Makes 2 cooked portions[^]*ask/);
+  assert.equal(phone().rev(), before, 'a preview changes nothing');
+
+  assert.match(await ok('cook_batch', { recipeId, confirm_code: codeIn(preview) }), /Done: Cooked 1 BLT[^]*Cooked BLT[^]*2 portions to eat/);
+  assert.deepEqual([count('batch'), count('cooked')], [1, 2]);
+  await ok('eat_portion', { recipeId, confirm_code: codeIn(await ok('eat_portion', { recipeId })) });
+  assert.equal(count('cooked'), 1);
+  assert.equal(phone().state().history[0].who, 'claude');
+
+  assert.match(await ok('undo'), /Undid: Ate 1 BLT/);
+  assert.equal(count('cooked'), 2);
+  assert.match(await ok('redo'), /Redid: Ate 1 BLT/);
+  await ok('undo');
+  await ok('undo');
+  assert.deepEqual([count('batch'), count('cooked')], [2, 0]);
+});
+
+test('throws out and cancels, with matching codes only', async t => {
+  const { ok, fails, phone, recipeId, count } = await stocked(t);
+  const throwOne = { kind: 'batch', recipeId };
+
+  await fails('cook_batch', { recipeId, confirm_code: 'made-up' }, /isn't valid[^]*Nothing was changed/);
+  await fails('cook_batch', { recipeId, confirm_code: '' }, /isn't valid/);
+  await fails('throw_out', { ...throwOne, confirm_code: codeIn(await ok('cook_batch', { recipeId })) }, /different action/);
+  await fails('throw_out', { ...throwOne, count: 2, confirm_code: codeIn(await ok('throw_out', throwOne)) }, /different arguments/);
+  // A refused code is spent, even for what it was made for.
+  const spent = codeIn(await ok('throw_out', throwOne));
+  await fails('cook_batch', { recipeId, confirm_code: spent }, /different action/);
+  await fails('throw_out', { ...throwOne, confirm_code: spent }, /isn't valid/);
+  assert.equal(count('batch'), 2);
+
+  const code = codeIn(await ok('throw_out', throwOne));
+  assert.match(await ok('throw_out', { recipeId, kind: 'batch', confirm_code: code }), /Threw out 1 BLT/);
+  await fails('throw_out', { ...throwOne, confirm_code: code }, /used already/);
+  assert.equal(count('batch'), 1);
+  await fails('throw_out', { kind: 'cooked', recipeId }, /no cooked BLT left/);
+  await fails('throw_out', { kind: 'spare' }, /stockId/);
+
+  await ok('plan_batches', { items: [{ recipeId, batches: 2 }] });
+  const cancel = { recipeId, count: 1 };
+  assert.match(await ok('cancel_batches', { ...cancel, confirm_code: codeIn(await ok('cancel_batches', cancel)) }), /Cancelled 1 BLT[^]*1 batch/);
+  await fails('cancel_batches', { recipeId, count: 5 }, /Only 1 batch of BLT is on the way/);
+
+  const stockId = idIn(await ok('set_spare', { name: 'Bacon', amount: 4, unit: 'slices' }), 'stockId');
+  const spare = { kind: 'spare', stockId };
+  assert.match(await ok('throw_out', { ...spare, confirm_code: codeIn(await ok('throw_out', spare)) }), /no spares left/);
+  assert.deepEqual(phone().state().spares, []);
+});
+
+test('notices changes from another connection, and refuses a code from before them', async t => {
+  const { ok, fails, phone, recipeId, count } = await stocked(t);
+  const code = codeIn(await ok('cook_batch', { recipeId }));
+  phone().act('setSpare', { name: 'Bacon', amount: 3, unit: 'slices' }, { who: 'you' });
+  await fails('cook_batch', { recipeId, confirm_code: code }, /changed since the preview[^]*Nothing was changed/);
+  assert.equal(count('batch'), 2);
+  const seen = await ok('get_fridge');
+  assert.match(seen, /Bacon, 3 slices/);
+  assert.match(seen, /Added spare Bacon \(by the user\)/);
+  await ok('cook_batch', { recipeId, confirm_code: codeIn(await ok('cook_batch', { recipeId })) });
+  assert.equal(count('batch'), 1);
 });

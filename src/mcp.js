@@ -1,4 +1,5 @@
 // A thin MCP server over src/core, for Claude Code. It speaks over stdin and stdout, so nothing else may print to stdout.
+import { randomBytes } from 'node:crypto';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
@@ -272,6 +273,91 @@ Only change amounts to what the user tells you they have. To remove a spare, use
   const done = act('setSpare', args);
   return page(`${done.label}.`, sparesSection(done));
 });
+
+// ---------- removing food: preview first, then a confirmed second call ----------
+
+const pending = new Map(); // code -> { action, args, rev, shown }
+const MAX_PENDING = 100;
+
+function previewText(preview) {
+  const { usedUp, before, after, gives, warnings } = preview;
+  return page(
+    preview.title,
+    section('This removes:', bullets(amounts(usedUp))),
+    [`Count: ${before} now, ${after} after.`, gives && `Makes ${plural(gives.portions, 'cooked portion')}, good until ${gives.goodUntil}.`].filter(Boolean).join('\n'),
+    section('Warnings:', bullets(warnings)),
+  );
+}
+
+/** Registers a tool that removes food. `action` is the core action, `after(done, args)` the reply once it happened. */
+function removingTool(name, { title, description, input }, action, after) {
+  const refuse = why => { throw new StoreError('stale', `${why} Nothing was changed. Call ${name} without confirm_code for a new preview, and check that with the user.`); };
+
+  tool(name, {
+    title, destructive: true,
+    description: `${description}
+Takes two calls. The first, without confirm_code, changes nothing and returns a preview and a code. Show the user the preview and wait for their yes. Then call again with the same arguments plus confirm_code. A code works once, only for the same arguments, and only if nothing else has changed, so finish one removal before previewing the next.`,
+    input: { ...input, confirm_code: z.string().optional().describe('Leave out on the first call. Only send the code from the preview after the user has said yes to it.') },
+  }, ({ confirm_code: code, ...args }) => {
+    // Zod returns the arguments in schema order, so equal arguments always give equal text.
+    const wanted = JSON.stringify(args);
+    if (code === undefined) {
+      const preview = store().preview(action, args);
+      const newCode = randomBytes(4).toString('hex');
+      pending.set(newCode, { action, args: wanted, rev: preview.rev, shown: JSON.stringify(preview) });
+      if (pending.size > MAX_PENDING) pending.delete(pending.keys().next().value);
+      return page(
+        'PREVIEW ONLY. Nothing has changed yet.',
+        previewText(preview),
+        `Now show this to the user and ask if they want to go ahead. Don't answer for them. Only after they say yes, call ${name} again with the same arguments and confirm_code "${newCode}".`,
+      );
+    }
+
+    const promise = pending.get(code);
+    pending.delete(code); // used up by any attempt, right or wrong
+    if (!promise) refuse("That confirm_code isn't valid. It may have been used already.");
+    if (promise.action !== action || promise.args !== wanted) refuse('That confirm_code was for a different action or different arguments.');
+    let done;
+    try {
+      // Previewing again also catches a new day, which changes dates without changing the rev.
+      if (JSON.stringify(store().preview(action, args, { rev: promise.rev })) !== promise.shown) refuse('The dates have changed since the preview.');
+      done = act(action, args, promise.rev);
+    } catch (error) {
+      if (error.code === 'stale' && !error.message.includes('confirm_code')) refuse('Something in the fridge changed since the preview, so the confirm_code no longer works.');
+      throw error;
+    }
+    return page(`Done: ${done.label}. The user can undo this.`, after(done, args));
+  });
+}
+
+removingTool('cook_batch', {
+  title: 'Cook a batch',
+  description: 'Records that the user is cooking ONE batch of a planned meal. Its ingredients leave the fridge and its cooked portions appear, to be eaten with eat_portion. It picks the batch to use: thawed ones first, then the one that spoils first.',
+  input: { recipeId },
+}, 'cook', (done, args) => mealNow(done, args.recipeId));
+
+removingTool('eat_portion', {
+  title: 'Eat a portion',
+  description: 'Records that ONE cooked portion was eaten, oldest first. The meal must have been cooked with cook_batch.',
+  input: { recipeId },
+}, 'eat', (done, args) => mealNow(done, args.recipeId));
+
+removingTool('throw_out', {
+  title: 'Throw food out',
+  description: 'Records food thrown away without being eaten, soonest date first. A thrown-out batch takes all its ingredients with it. To drop meals whose groceries were never bought, use cancel_batches.',
+  input: {
+    kind: z.enum(['batch', 'cooked', 'spare']).describe('"batch": uncooked planned meals, with their ingredients. "cooked": cooked portions. "spare": a spare ingredient.'),
+    recipeId: recipeId.optional().describe('Required for "batch" and "cooked". Not used for "spare".'),
+    stockId: z.int().positive().optional().describe('Required for "spare", from "Spares" in get_fridge. Not used otherwise.'),
+    count: z.number().optional().describe('How many batches or portions; the default is 1. For "spare", the amount in its own unit; the default is all of it.'),
+  },
+}, 'throwOut', (done, args) => (args.kind === 'spare' ? sparesSection(done) ?? 'There are no spares left.' : mealNow(done, args.recipeId)));
+
+removingTool('cancel_batches', {
+  title: 'Cancel planned meals',
+  description: 'Cancels batches that are still on the way, newest first, and takes their unbought ingredients off the way. Food for them that is already here becomes spare.',
+  input: { recipeId, count: z.int().positive().describe('How many batches to cancel.') },
+}, 'cancelBatches', done => foodSections(done));
 
 const UNDO_NOTE = "It may be a change the user made on their phone, so read the last lines of get_fridge first to see which change it is. Use it only for your own mistake or when the user asks.";
 tool('undo', {
