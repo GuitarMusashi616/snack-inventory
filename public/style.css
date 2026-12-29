@@ -111,3 +111,46 @@ button:disabled { opacity: .4; cursor: default; }
   .recent { display: block; }
   .recent .lines { font-size: .94rem; margin-top: 4px; }
 }
+
+/* ---------- sheets ---------- */
+dialog { border: 0; padding: 0; margin: 0; color: inherit; background: var(--card); flex-direction: column; overflow: hidden; }
+dialog[open] { display: flex; }
+dialog::backdrop { background: rgb(8 16 19 / .5); }
+dialog:modal { position: fixed; inset: auto 0 0; width: 100%; max-width: none; max-height: 94%; max-height: 94dvh; }
+@media (prefers-reduced-motion: no-preference) {
+  dialog:modal { animation: rise .16s ease-out; }
+  @keyframes rise { from { translate: 0 24px; opacity: 0; } }
+}
+.sheet, .sheet > form { display: flex; flex-direction: column; min-height: 0; flex: 0 1 auto; }
+.sheet-body { overflow-y: auto; overscroll-behavior: contain; padding: 18px var(--right) 14px var(--left); display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; }
+.sheet-body h2 { font-size: 1.25rem; }
+.sheet-body h3 { font-size: 1rem; }
+.sheet-foot { flex: none; display: grid; gap: 8px; padding: 10px var(--right) calc(14px + var(--bottom)) var(--left); border-top: 1px solid var(--line); }
+.small { font-size: .88rem; }
+.meal-top { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 14px; align-items: start; }
+.meal-top > div:last-child { display: grid; gap: 8px; }
+.thaw { display: grid; gap: 10px; background: var(--accent-wash); padding: 12px; }
+.notice { background: var(--accent-wash); padding: 10px 12px; }
+.warnbox { background: var(--soon-wash); color: var(--soon); padding: 10px 12px; font-weight: 600; }
+.failed { color: var(--soon); font-weight: 600; }
+.steps { white-space: pre-line; margin-top: 4px; }
+.out { display: inline-flex; align-items: center; min-height: 44px; justify-self: start; }
+.sheet-body > .link { justify-self: start; }
+.stepper { display: flex; align-items: center; gap: 14px; }
+.stepper .btn { width: 52px; font-size: 1.3rem; line-height: 1; }
+.stepper output { font: 400 1.2rem/1 var(--count); min-width: 2.4em; text-align: center; }
+[aria-busy="true"] { opacity: .6; }
+dialog #toast { position: static; flex: none; width: 100%; max-width: none; }
+
+@media (min-width: 700px) {
+  #warn:modal, #panel.form:modal, #panel:modal { inset: 0; margin: auto; width: 480px; height: fit-content; max-height: 88dvh; }
+  .sheet-body { padding: 22px 24px 16px; }
+  .sheet-foot { padding: 12px 24px 18px; }
+}
+@media (min-width: 1000px) {
+  /* A meal opens beside the grid, over the side column. */
+  #panel:not(:modal) { position: fixed; z-index: 1; inset: 78px max(0px, (100vw - 1280px) / 2) 0 auto; width: 400px; height: auto; max-height: none; border: solid var(--line); border-width: 1px 0 0 1px; }
+  #panel:not(:modal) .sheet { flex: 1; }
+  #panel:not(:modal) .sheet-body { flex: 1; }
+  body:has(#panel[open]:not(:modal)) #home > :not(.meals) { visibility: hidden; }
+}

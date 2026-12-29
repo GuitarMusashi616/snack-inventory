@@ -9,8 +9,14 @@ const wide = matchMedia('(min-width: 1000px)');
 /** How long new buttons ignore taps, so the second half of a double tap can't press them. */
 const SETTLE_MS = 450;
 
+let lastTap = { time: -Infinity };
 document.addEventListener('click', event => {
-  if (!event.target.closest('[aria-disabled="true"]')) return;
+  const button = event.target.closest('button, a, dialog');
+  const tap = { time: event.timeStamp, x: event.clientX, y: event.clientY, button, key: button?.dataset.key };
+  // The same spot, moments later, but something else is there now: that tap was meant for what has just gone.
+  const slipped = event.detail > 0 && tap.time - lastTap.time < SETTLE_MS && Math.hypot(tap.x - lastTap.x, tap.y - lastTap.y) < 30
+    && button !== lastTap.button && !(tap.key && tap.key === lastTap.key);
+  if (!slipped && !event.target.closest('[aria-disabled="true"]')) { lastTap = tap; return; }
   event.preventDefault();
   event.stopImmediatePropagation();
 }, true);
