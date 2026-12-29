@@ -1,0 +1,581 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Snack inventory plan</title>
+<meta name="claude:search" content="Design plan for a fridge app that shows planned meals as stackable inventory items with good-until dates. Compare mockups, try a live phone preview, pick an option for each of ten decisions, and copy the choices. Also covers the MCP tools, stored data and build order.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@700&family=Press+Start+2P&display=swap">
+<style>
+/* Layout: decisions in a wide left column, one live phone pinned on the right that obeys them. Colors come from the app's own style.css. */
+:root {
+  --bg: #f3f7f8; --card: #ffffff; --fg: #152226; --muted: #52636a; --line: #d5dde0;
+  --accent: #0e7490; --on-accent: #ffffff; --accent-ink: #0e7490; --accent-wash: #e0f1f5;
+  --soon: #9a3412; --soon-wash: #fde8dc;
+  --slot: #dde6e9; --slot-hi: #ffffff; --slot-lo: #9fb0b6; --bar: #a9babf;
+  --pixel: "Pixelify Sans", "Courier New", monospace;
+  --count: "Press Start 2P", "Courier New", monospace;
+  --body: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #11181a; --card: #1b2427; --fg: #e7eff1; --muted: #a3b4ba; --line: #38464b;
+  --accent: #0e7490; --on-accent: #ffffff; --accent-ink: #6fcbe0; --accent-wash: #163840;
+  --soon: #ffb48f; --soon-wash: #46281b;
+  --slot: #2a373c; --slot-hi: #4a5c63; --slot-lo: #0d1315; --bar: #5b6f76; color-scheme: dark;
+} }
+:root[data-theme="dark"] {
+  --bg: #11181a; --card: #1b2427; --fg: #e7eff1; --muted: #a3b4ba; --line: #38464b;
+  --accent: #0e7490; --on-accent: #ffffff; --accent-ink: #6fcbe0; --accent-wash: #163840;
+  --soon: #ffb48f; --soon-wash: #46281b;
+  --slot: #2a373c; --slot-hi: #4a5c63; --slot-lo: #0d1315; --bar: #5b6f76; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.55 var(--body); }
+.wrap { max-width: 1160px; margin: 0 auto; padding-block: 40px 130px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1, h2, h3, p, ol, ul { margin: 0; }
+h1, h2, h3 { text-wrap: balance; line-height: 1.2; }
+h1 { font: 700 clamp(2.1rem, 6vw, 3.1rem)/1.05 var(--pixel); }
+h2 { font-size: 1.55rem; }
+h3 { font-size: 1.12rem; }
+a { color: var(--accent-ink); }
+code { font: .88em var(--mono); overflow-wrap: anywhere; }
+:focus-visible { outline: 3px solid var(--accent-ink); outline-offset: 2px; }
+.muted { color: var(--muted); }
+.prose { max-width: 66ch; display: grid; gap: 12px; }
+.top { display: grid; gap: 16px; }
+.top .prose { font-size: 1.08rem; }
+.section { margin-top: 60px; display: grid; gap: 22px; }
+.finding { background: var(--soon-wash); padding: 18px 20px; max-width: 74ch; display: grid; gap: 6px; }
+.finding strong { color: var(--soon); }
+
+.flow { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 20px; counter-reset: s; }
+.flow li { counter-increment: s; border-top: 3px solid var(--accent-ink); padding-top: 12px; min-width: 0; }
+.flow li::before { content: counter(s); font: 400 1.05rem/1.4 var(--count); color: var(--accent-ink); }
+.flow b { display: block; margin: 4px 0; }
+.flow p { font-size: .94rem; color: var(--muted); }
+
+/* decisions + live phone */
+.board { display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: 44px; align-items: start; }
+.live { position: sticky; top: calc(16px + env(safe-area-inset-top, 0px)); display: grid; gap: 10px; justify-items: center; }
+.live-note { font-size: .88rem; color: var(--muted); text-align: center; }
+.groups { display: grid; gap: 48px; min-width: 0; }
+.group { display: grid; gap: 34px; min-width: 0; }
+.group > h3 { font-size: 1.3rem; color: var(--accent-ink); }
+fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+legend { padding: 0; font-weight: 700; font-size: 1.12rem; line-height: 1.3; }
+.why { margin: 6px 0 14px; max-width: 66ch; color: var(--muted); font-size: .96rem; }
+.why b { color: var(--fg); font-weight: 600; }
+.opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.opt { position: relative; display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 14px; background: var(--card); border: 2px solid var(--line); border-radius: 6px; cursor: pointer; }
+.opt:hover { border-color: var(--bar); }
+.opt:has(input:checked) { border-color: var(--accent-ink); background: var(--accent-wash); }
+.opt:has(input:focus-visible) { outline: 3px solid var(--accent-ink); outline-offset: 2px; }
+.opt-h { display: grid; grid-template-columns: auto 1fr; gap: 9px; align-items: start; font-weight: 650; line-height: 1.35; }
+.opt-h input { width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--accent-ink); }
+.pick { display: block; font-size: .8rem; font-weight: 600; color: var(--accent-ink); }
+.opt-d { font-size: .92rem; line-height: 1.5; }
+.thumb { margin-top: auto; padding-top: 6px; display: flex; justify-content: center; }
+
+/* chart */
+.chart { margin: 0 0 16px; background: var(--card); padding: 16px 18px; border: 1px solid var(--line); }
+.chart figcaption { font-weight: 650; margin-bottom: 12px; line-height: 1.35; }
+.crow { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 10px; align-items: center; font-size: .9rem; padding: 4px 0; }
+.track { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.cbar { height: 16px; background: var(--bar); border-radius: 0 4px 4px 0; flex: none; }
+.cbar.limit { background: var(--soon); }
+.cval { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.crow.limit { font-weight: 650; }
+.chart p { font-size: .86rem; color: var(--muted); margin-top: 10px; }
+
+/* phone: everything inside is em-sized so one font-size scales it */
+.phone { position: relative; width: 18.5em; max-width: 100%; height: 33em; overflow: hidden; background: var(--bg); color: var(--fg); border: .4em solid var(--fg); border-radius: 1.7em; font-size: 16px; line-height: 1.35; display: flex; flex-direction: column; text-align: left; font-weight: 400; }
+.phone.small { font-size: 10.4px; height: 31em; }
+.phone.shot { font-size: 13px; }
+.p-head { display: flex; align-items: center; gap: .4em; padding: .9em .9em .5em; }
+.p-head b { font: 700 1.2em/1 var(--pixel); flex: 1; }
+.phone button, .phone .btn { font: inherit; color: inherit; border: 1px solid var(--line); background: var(--card); border-radius: .4em; padding: .45em .7em; cursor: pointer; display: inline-block; text-align: center; }
+.phone button:disabled, .phone .btn.off { opacity: .4; cursor: default; }
+.phone .ic { width: 2.2em; padding: .3em 0; line-height: 1.3; }
+.phone .go { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 650; padding: .65em .8em; position: relative; overflow: hidden; }
+.phone .full { width: 100%; }
+.p-body { padding: .3em .9em .9em; display: grid; gap: .8em; align-content: start; overflow: auto; flex: 1; }
+.way { display: flex; align-items: center; gap: .6em; background: var(--accent-wash); padding: .55em .65em; font-size: .88em; }
+.way span:first-child { flex: 1; min-width: 0; }
+.slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8em .6em; align-items: start; }
+.phone .slotbtn { all: unset; box-sizing: border-box; cursor: pointer; display: block; min-width: 0; width: 100%; }
+.phone .slotbtn:focus-visible { outline: 3px solid var(--accent-ink); outline-offset: 2px; }
+.slot { position: relative; aspect-ratio: 1; background: var(--slot); border: .16em solid; border-color: var(--slot-lo) var(--slot-hi) var(--slot-hi) var(--slot-lo); display: grid; place-items: center; }
+.slot .n { position: absolute; right: .15em; bottom: .1em; font: 400 .95em/1 var(--count); color: var(--fg); text-shadow: 1px 1px 0 var(--slot), -1px -1px 0 var(--slot), 1px -1px 0 var(--slot), -1px 1px 0 var(--slot); }
+.art { width: 72%; aspect-ratio: 1; image-rendering: pixelated; display: grid; place-items: center; }
+img.art { display: block; height: auto; }
+.emoji { font-size: 2.3em; line-height: 1; }
+.photo { background: var(--bar); color: var(--bg); width: 100%; height: 100%; aspect-ratio: auto; font-size: .78em; }
+.nm { font-size: .82em; font-weight: 600; line-height: 1.25; margin-top: .4em; overflow-wrap: anywhere; }
+.dt { font-size: .76em; color: var(--muted); line-height: 1.3; margin-top: .1em; }
+.dt.soon { color: var(--soon); font-weight: 650; }
+.rows { display: grid; }
+.lrow { display: grid; grid-template-columns: 3em minmax(0, 1fr) auto; gap: .7em; align-items: center; padding: .55em 0; border-bottom: 1px solid var(--line); }
+.lrow .nm { margin: 0; font-size: .95em; } .lrow .dt { font-size: .84em; }
+.lrow .n { font: 400 .95em/1 var(--count); }
+.hero { background: var(--card); border: 1px solid var(--line); padding: .9em; display: grid; gap: .55em; justify-items: center; text-align: center; }
+.hero .slot { width: 5.4em; } .hero .nm { font-size: 1.1em; margin: 0; } .hero .dt { font-size: .9em; }
+.lbl { font-size: .82em; font-weight: 650; color: var(--muted); }
+.xt { display: flex; flex-wrap: wrap; gap: .4em; }
+.xt span { font-size: .8em; background: var(--card); border: 1px solid var(--line); padding: .2em .5em; }
+.phone .link { background: none; border: 0; color: var(--accent-ink); font-size: .88em; padding: .3em 0; text-align: left; text-decoration: underline; justify-self: start; }
+.scrim { position: absolute; inset: 0; background: rgb(8 16 19 / .5); display: flex; align-items: flex-end; }
+.sheet { background: var(--card); width: 100%; max-height: 94%; overflow: auto; padding: 1em .95em 1.1em; display: grid; gap: .7em; }
+.sheet h4 { margin: 0; font-size: 1.12em; line-height: 1.25; }
+.sheet p { font-size: .9em; }
+.ings { list-style: none; padding: 0; font-size: .86em; }
+.ings li { display: flex; gap: .6em; justify-content: space-between; padding: .32em 0; border-bottom: 1px solid var(--line); }
+.ings li span:last-child { color: var(--muted); text-align: right; }
+.ings li.lim span:last-child { color: var(--soon); font-weight: 650; }
+.warnbox { background: var(--soon-wash); color: var(--soon); padding: .55em .65em; font-weight: 600; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: .5em; }
+.toast { position: absolute; left: .7em; right: .7em; bottom: .8em; background: var(--fg); color: var(--bg); padding: .55em .7em; display: flex; align-items: center; gap: .6em; font-size: .88em; }
+.toast span:first-child { flex: 1; }
+.phone .toast button, .phone .toast .btn { background: transparent; color: inherit; border-color: currentColor; font-weight: 650; }
+.hold::before { content: ""; position: absolute; inset: 0; background: rgb(255 255 255 / .3); transform: scaleX(0); transform-origin: left; }
+.hold.on::before { transform: scaleX(1); transition: transform 1s linear; }
+.gone { text-decoration: line-through; opacity: .6; }
+
+.shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(245px, 1fr)); gap: 32px 24px; }
+.shots figure { margin: 0; display: grid; gap: 10px; justify-items: start; align-content: start; }
+.shots figcaption { font-size: .93rem; max-width: 34ch; }
+.shots figcaption b { display: block; }
+
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 28px 44px; }
+.cols > div { display: grid; gap: 10px; align-content: start; min-width: 0; }
+.cols ul, .cols ol { padding-left: 1.25em; display: grid; gap: 8px; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; min-width: 560px; font: inherit; font-size: .95rem; color: inherit; }
+th, td { text-align: left; padding: 10px 16px 10px 0; border-bottom: 1px solid var(--line); vertical-align: baseline; }
+th { font-size: .86rem; color: var(--muted); }
+textarea { font: inherit; width: 100%; max-width: 74ch; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--fg); display: block; }
+#out { font: .88rem/1.55 var(--mono); }
+.field { display: grid; gap: 6px; }
+.field label { font-weight: 650; }
+
+.dock { position: fixed; inset: auto 0 0; background: var(--card); border-top: 1px solid var(--line); z-index: 5;
+  padding-block: 12px calc(12px + env(safe-area-inset-bottom, 0px)); padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.dock > div { max-width: 1128px; margin: 0 auto; display: flex; align-items: center; gap: 14px; }
+.dock p { flex: 1; min-width: 0; font-size: .95rem; line-height: 1.35; }
+.act { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--fg); border-radius: 6px; padding: 9px 14px; cursor: pointer; }
+.act.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 650; white-space: nowrap; }
+@media (max-width: 940px) {
+  .board { grid-template-columns: minmax(0, 1fr); }
+  .live { position: static; order: -1; }
+}
+@media (max-width: 520px) { .dock .reset { display: none; } .opts { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .hold.on::before { transition: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>Snack inventory plan</h1>
+    <div class="prose">
+      <p>Your fridge becomes an inventory of meals you planned, each with a stack count and a date. Eating one takes its ingredients out, after a warning, and you can undo it.</p>
+      <p>There are ten decisions below. The option I suggest is already selected for each, so change only what you disagree with. Then copy your choices and paste them back to me.</p>
+    </div>
+    <div class="finding">
+      <p><strong>Fresh beef changes the plan.</strong> USDA storage guidance gives raw ground beef 1 to 2 days in the fridge. If you stock five beef burritos at once, all five would be due almost immediately. Freezing the beef fixes that, so I made it <a href="#d-freezer">a decision</a>.</p>
+    </div>
+  </header>
+
+  <section class="section">
+    <h2>How it works, from craving to empty plate</h2>
+    <ol class="flow">
+      <li><b>You ask the AI</b><p>“5 batches of this burrito, 2 of this bacon burger,” with links.</p></li>
+      <li><b>It plans the shop</b><p>It reads the recipes, saves the batches here, and gets back a shopping list that skips what you already have.</p></li>
+      <li><b>It fills your cart</b><p>That happens in your separate grocery app, using the same list.</p></li>
+      <li><b>You put it away</b><p>One tap says the food is in the fridge. Good-until dates start counting.</p></li>
+      <li><b>You get hungry</b><p>Open the app, pick a meal, and confirm. Or tell the AI “I ate a BLT.”</p></li>
+    </ol>
+  </section>
+
+  <section class="section">
+    <h2>Your decisions</h2>
+    <div class="board">
+      <div class="groups" id="groups"></div>
+      <aside class="live" aria-label="Live preview">
+        <div id="live"></div>
+        <p class="live-note">Working preview with example food. Tap a meal to eat it, then undo. It follows your choices.</p>
+        <button type="button" class="act" id="reset-demo">Restock the preview</button>
+      </aside>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>The other screens</h2>
+    <p class="prose">These follow your choices too. On a laptop, the home screen gets wider and a meal opens beside it.</p>
+    <div class="shots" id="shots"></div>
+  </section>
+
+  <section class="section">
+    <h2>Under the hood</h2>
+    <div class="cols">
+      <div>
+        <h3>Every batch owns its ingredients</h3>
+        <p>When you plan 2 BLTs, each batch is saved with its own bacon, tomato, lettuce and bread. Eating a BLT marks that one batch as eaten, and its ingredients leave the fridge with it. Undo puts the same batch back.</p>
+        <p>This means a burger can never use up bacon that was set aside for a BLT, and an undo can’t restore only half a meal.</p>
+      </div>
+      <div>
+        <h3>Where the dates come from</h3>
+        <p>A batch is good until its shortest-lived ingredient runs out. I’d use the cautious end of USDA’s storage ranges, let the AI estimate anything USDA doesn’t list, and mark those as estimates.</p>
+        <p>You can type in the date printed on a package, and that always wins. Past-date meals stay visible with a warning until you eat them or throw them out.</p>
+      </div>
+      <div>
+        <h3>What I’d keep from today’s app</h3>
+        <ul>
+          <li>Google sign-in, private data for each account, offline use and live sync</li>
+          <li>The current grocery list, which becomes the hidden fridge details</li>
+          <li>Recipes, which gain amounts, a source link and an icon</li>
+          <li>The existing tests, extended to cover eating, undo and the AI tools</li>
+        </ul>
+      </div>
+    </div>
+    <h3>What the AI can do through MCP</h3>
+    <div class="scroll"><table>
+      <thead><tr><th>Tool</th><th>What it does</th><th>Example</th></tr></thead>
+      <tbody>
+        <tr><td><code>get_fridge</code></td><td>Lists meals, counts, dates and spare ingredients</td><td>“What should I eat tonight?”</td></tr>
+        <tr><td><code>save_recipe</code></td><td>Stores a recipe the AI has read from a link or video</td><td>“Save this burrito”</td></tr>
+        <tr><td><code>plan_batches</code></td><td>Adds batches and returns the shopping list</td><td>“5 burritos and 2 burgers”</td></tr>
+        <tr><td><code>put_away</code></td><td>Marks groceries as stocked and starts the dates</td><td>“I picked up the order, but they had no avocado”</td></tr>
+        <tr><td><code>eat_batch</code></td><td>Takes one batch and its ingredients out</td><td>“I ate a BLT”</td></tr>
+        <tr><td><code>undo</code> and <code>redo</code></td><td>Reverses or repeats the last change, whoever made it</td><td>“Wait, put that back”</td></tr>
+      </tbody>
+    </table></div>
+    <p class="prose">The AI connects with a private key that only you have. Claude accepts that kind of key for <a href="https://claude.com/docs/connectors/building/authentication">custom connectors on every plan</a>. Other AI apps may insist on a full sign-in, which I’d add only if you need it.</p>
+  </section>
+
+  <section class="section">
+    <h2>Building it</h2>
+    <div class="cols">
+      <div>
+        <h3>Order of work</h3>
+        <ol>
+          <li>Batches, dates and undo in the database, with tests</li>
+          <li>Home screen, eating a meal, and history</li>
+          <li>Putting groceries away, and fridge details</li>
+          <li>The MCP server and its tools</li>
+          <li>Go live, connect your AI, and run a real order end to end</li>
+        </ol>
+        <p class="muted">I expect about 15 to 25 minutes of my working time, much of it running tests. Your setup steps are extra.</p>
+      </div>
+      <div>
+        <h3>What I’d need from you</h3>
+        <ul>
+          <li>A Firebase project. The repo isn’t linked to one yet.</li>
+          <li>Firebase’s pay-as-you-go plan, if the AI connection runs there.</li>
+          <li>The <a href="https://catalog.data.gov/dataset/fsis-foodkeeper-data">USDA FoodKeeper file</a>, downloaded in your browser. The site refused my download, so the example dates here come from <a href="https://bitflap.app/otto/tools/food-storage-times/">two</a> <a href="https://thewholefork.com/how-long-does-every-food-last/">published copies</a>. Without the file, I’d start with a short list of common ingredients.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Limits outside this app</h3>
+        <ul>
+          <li><b>Your store decides how automatic the cart is.</b> <a href="https://github.com/philosowaffle/kroger-mcp">Unofficial Kroger tools</a> can add items to a real cart, but you check out yourself. <a href="https://docs.instacart.com/developer_platform_api/guide/tutorials/mcp">Instacart’s official tool</a> makes a shopping list page, so you’d add it to the cart from there.</li>
+          <li><b>Videos need a transcript.</b> The AI you use has to be able to read one, and some videos never state amounts. It should ask you instead of guessing.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>Send me your choices</h2>
+    <div class="field">
+      <label for="notes">Anything to add or change? (optional)</label>
+      <textarea id="notes" rows="3" placeholder="For example: my store is Kroger, and I never freeze bacon"></textarea>
+    </div>
+    <div class="field">
+      <label for="out">This is what gets copied</label>
+      <textarea id="out" rows="14" readonly></textarea>
+    </div>
+  </section>
+</div>
+
+<div class="dock"><div>
+  <p id="status" role="status"></p>
+  <button type="button" class="act reset" id="reset">Reset to suggested</button>
+  <button type="button" class="act main" id="copy">Copy my choices</button>
+</div></div>
+
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+
+/* ---------- decisions ---------- */
+const GROUPS = [
+ { name: 'How it looks', items: [
+  { id: 'home', short: 'Home screen', q: 'What should the home screen look like?', later: 'Easy to change later.', thumbs: true, opts: [
+    ['grid', 'Inventory grid', 'Slots with a stack count, like a Minecraft chest. The name and date sit under each one.'],
+    ['next', 'Eat this next', 'The meal that goes bad first gets a big card. Everything else sits below it.'],
+    ['list', 'Plain list', 'One row per meal, soonest date first. Fits the most meals on screen.']] },
+  { id: 'art', short: 'Item icons', q: 'What should each meal’s icon be?', later: 'Easy to change later.', thumbs: true, opts: [
+    ['pixel', 'Pixel art', 'The AI draws a tiny icon when it saves a recipe. Some will come out rough, and you can ask for a redraw.'],
+    ['emoji', 'Emoji', 'Nothing to draw, but a BLT and a grilled cheese would look the same.'],
+    ['photo', 'Recipe photo', 'Shows the real dish. Photos are hard to read this small, and some sites block them.']] },
+  { id: 'confirm', short: 'Eating a meal', q: 'How should the app make sure you meant it?', later: 'Easy to change later.', why: 'All three also give you undo and redo.', thumbs: { view: 'act' }, opts: [
+    ['ask', 'Warn me first', 'A second screen lists what will leave the fridge. You confirm or cancel.'],
+    ['hold', 'Press and hold', 'Hold the button for one second. Faster, but there is no separate warning.'],
+    ['both', 'Warn, then hold', 'The warning screen, with a button you have to hold. The hardest to do by accident.']] } ] },
+ { name: 'How food is counted', items: [
+  { id: 'batch', short: 'What ×1 means', q: 'What does one batch mean when you press the button?', later: 'Hard to change later.', why: 'Many recipes make more than one serving. This decides what happens to the rest.', opts: [
+    ['whole', 'The whole recipe, gone in one go', 'One press uses up everything in that batch. The simplest, and closest to what you described.'],
+    ['cook', 'Cook it, then eat the portions', 'Cooking uses the ingredients and adds something like “Cooked burrito ×4” with its own shorter date.'],
+    ['portion', 'Count single portions', 'Three batches show as ×12 burritos, and each press eats one. Good for snacking, awkward if you cook it all at once.']] },
+  { id: 'arrival', short: 'New groceries', q: 'When do new meals show up in the fridge?', later: 'Easy to change later.', why: 'The AI adds meals when you order, but the food arrives later.', opts: [
+    ['transit', 'After I put them away', 'They wait under “On the way”. One tap stocks them, and you can fix missing or swapped items.'],
+    ['direct', 'As soon as the AI adds them', 'No extra tap, but the app will show food you don’t have yet, and dates start too early.']] },
+  { id: 'freezer', short: 'Freezer', q: 'Should the app plan around your freezer?', later: 'Hard to change later.', why: 'Your example of a beef and avocado burrito lasting until 1/18 only works if the beef is frozen and the avocado is bought closer to the day.', chart: true, opts: [
+    ['freezer', 'Yes, freeze what spoils fast', 'The app tells you what to freeze when you unpack, and reminds you to thaw it. Meals last longer.'],
+    ['fridge', 'No, fridge only', 'Less to do when unpacking. Fresh-meat meals need eating within a day or two, so you’d order more often.']] },
+  { id: 'extras', short: 'Spare ingredients', q: 'What happens to leftover ingredients, like half a pack of bacon?', later: 'Easy to change later.', opts: [
+    ['details', 'Keep them on a separate page', 'Home stays clean. The AI checks spares before it shops, so you don’t buy bacon twice.'],
+    ['home', 'Show them on the home screen', 'You can grab a snack from the spares, but home gets busier.'],
+    ['ignore', 'Don’t track them', 'The least upkeep. The AI will sometimes buy things you already have.']] } ] },
+ { name: 'AI, hosting and sharing', items: [
+  { id: 'ai', short: 'AI permissions', q: 'How much can the AI change without checking?', later: 'Easy to change later.', opts: [
+    ['preview', 'Add freely, check before removing', 'To remove a meal, the AI must request a preview first and is told to check with you. The app can’t prove that it asked, so undo is the backstop.'],
+    ['direct', 'Do everything right away', '“I ate a BLT” just works. If it misheard you, you undo it.'],
+    ['approve', 'Wait for my tap in the app', 'Every removal waits for your approval. The safest, but telling the AI no longer saves you a step.']] },
+  { id: 'host', short: 'AI connection', q: 'Where should the AI connection run?', later: 'Some rework to change later.', why: 'For Claude on your phone to reach the fridge, the connection has to be on the public internet.', opts: [
+    ['firebase', 'In Firebase, next to the app', 'Works from your phone. Needs the pay-as-you-go plan with a card on file. It includes 2 million free calls a month, though small build or storage charges are possible.'],
+    ['local', 'On this computer', 'Free and private. Works in Claude Code here, but not from your phone.'],
+    ['cloudflare', 'On Cloudflare', 'Works from your phone and has a free plan. It’s a second account to manage, and it would hold a key to your data.']] },
+  { id: 'share', short: 'Who uses it', q: 'Is this fridge just yours?', later: 'Hard to change later.', opts: [
+    ['solo', 'Just me', 'One Google account, one fridge. This is how the app works today.'],
+    ['house', 'My household shares it', 'Others join with their own Google account, and history shows who ate what. More to build and test.']] } ] },
+];
+const ALL = GROUPS.flatMap(g => g.items);
+const PICKS = Object.fromEntries(ALL.map(d => [d.id, d.opts[0][0]]));
+const KEY = 'snack-plan-v1';
+let choice = { ...PICKS }, notes = '';
+try {
+  const s = JSON.parse(localStorage.getItem(KEY) || '{}');
+  for (const d of ALL) if (d.opts.some(o => o[0] === s.choice?.[d.id])) choice[d.id] = s.choice[d.id];
+  notes = typeof s.notes === 'string' ? s.notes : '';
+} catch {}
+
+/* ---------- pixel icons ---------- */
+const PAL = { k:'#3b2417', b:'#d9903d', B:'#f0b45f', d:'#b06a26', w:'#fff1cf', g:'#6cbb42', G:'#3f8530', r:'#d8402f', y:'#ffc72e', m:'#6b3a22', M:'#8c5030', p:'#cf5a4a', P:'#f7c3ae', t:'#f1d6a0', T:'#cfa564', s:'#a9713a', a:'#c5d86a' };
+const PIX = {
+ burger: ['','....kkkkkkkk....','..kkBBBBBBBBkk..','.kBBwBBBwBBBBbk.','.kBBBBwBBBwBBbk.','kBBwBBBBBBBBbbdk','kbbbbbbbbbbbbddk','kkkkkkkkkkkkkkkk','kgGggGgggGggGggk','kpPpppPppPpppPpk','kyyyyyyyyyyyyyyk','kMMymMMMMymMMmmk','kmmmmmmmmmmmmmmk','kBbbbbbbbbbbbbdk','.kbbbbbbbbbbddk.','..kkkkkkkkkkkk..'],
+ blt: ['','','..kkkkkkkkkkkk..','.kBBBBBBBBBBBBk.','kBwwwwwwwwwwwwbk','kBwwwwwwwwwwwwbk','kbbbbbbbbbbbbbdk','kgggGgggGgggGggk','gGggGggggGgggGgg','krrrrrrkrrrrrrrk','kpPpppPpppPpppPk','ppPpppPpppPppppp','kBBBBBBBBBBBBBbk','kbbbbbbbbbbbbbdk','.kkkkkkkkkkkkkk.',''],
+ burrito: ['','','','....kkkkkkkkkk..','..kkkttttttttTk.','.kgrkttttttsttTk','kgramkttsttttttk','krmmgkttttttttTk','kammrkttttsttttk','kmrgmkttttttttTk','kgammkttstttstTk','.kmrkttttttttTk.','..kkTTTTTTTTTk..','....kkkkkkkkk...','',''],
+};
+PIX.gc = PIX.blt.map(r => r.replace(/[gGrpP]/g, 'y'));
+const cache = {};
+function sprite(id) {
+  if (cache[id]) return cache[id];
+  const c = document.createElement('canvas'); c.width = c.height = 16;
+  const x = c.getContext('2d');
+  PIX[id].forEach((row, j) => [...row].forEach((ch, i) => { if (PAL[ch]) { x.fillStyle = PAL[ch]; x.fillRect(i, j, 1, 1); } }));
+  return cache[id] = c.toDataURL();
+}
+
+/* ---------- example food: [name, batch amount, portion amount, days (cautious USDA end), freezable] ---------- */
+const FOOD = {
+ burrito: { name: 'Extra crispy burrito', serves: 4, emoji: '🌯', ing: [['Ground beef','1 lb','¼ lb',1,1],['Avocado','2','½',3],['Shredded cheese','1 cup','¼ cup',30],['Flour tortillas','4','1',90]] },
+ burger: { name: 'Bacon burger', serves: 4, emoji: '🍔', ing: [['Ground beef','1 lb','¼ lb',1,1],['Bacon','8 slices','2 slices',7],['Burger buns','4','1',14],['Cheddar','4 slices','1 slice',21]] },
+ blt: { name: 'BLT', serves: 2, emoji: '🥪', ing: [['Bacon','6 slices','3 slices',7],['Tomato','1','½',7],['Iceberg lettuce','4 leaves','2 leaves',7],['Bread','4 slices','2 slices',14]] },
+ gc: { name: 'Grilled cheese', serves: 2, emoji: '🥪', ing: [['Bread','4 slices','2 slices',14],['Cheddar','4 slices','2 slices',21]] },
+};
+const EXTRAS = ['Bacon, 2 slices', 'Burger buns, 4', 'Cheddar, ½ block', 'Lettuce, ½ head'];
+const day = n => new Date(2026, 11, 29 + n).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+function info(m, o) {
+  const f = FOOD[m.id];
+  if (m.cooked) return { name: 'Cooked ' + f.name.toLowerCase(), days: 3, ings: [] };
+  const ings = f.ing.map(([n, q, p, d, fz]) => ({ n, q: o.batch === 'portion' ? p : q, frozen: !!fz && o.freezer === 'freezer', d: fz && o.freezer === 'freezer' ? 90 : d }));
+  const days = Math.min(...ings.map(i => i.d));
+  ings.forEach(i => { i.lim = i.d === days; });
+  return { name: f.name, days, ings, thaw: ings.find(i => i.frozen)?.n };
+}
+const per = (id, o) => o.batch === 'portion' ? FOOD[id].serves : 1;
+const fresh = o => ({
+  meals: [{ id: 'burrito', n: 3 * per('burrito', o) }, { id: 'burger', n: 2 * per('burger', o) }, { id: 'blt', n: 2 * per('blt', o) },
+    ...(o.arrival === 'direct' ? [{ id: 'gc', n: 2 * per('gc', o) }] : [])],
+  way: o.arrival === 'transit', view: null, sel: null, toast: '', past: [], future: [],
+});
+const unit = o => o.batch === 'portion' ? 'portion' : 'batch';
+const verb = (o, m) => o.batch === 'cook' && !m.cooked ? 'Cook' : 'Eat';
+
+/* ---------- phone ---------- */
+function phone(o, s, cls = '', live = false) {
+  const b = (act, text, c = '', extra = '') => live
+    ? `<button type="button" data-act="${act}" class="${c}" ${extra}>${text}</button>`
+    : `<span class="btn ${c} ${extra.includes('disabled') ? 'off' : ''}">${text}</span>`;
+  const art = m => o.art === 'pixel' ? `<img class="art" alt="" src="${sprite(m.id)}">`
+    : o.art === 'emoji' ? `<span class="art emoji">${FOOD[m.id].emoji}</span>` : '<span class="art photo">photo</span>';
+  const meals = s.meals.filter(m => m.n > 0).map(m => ({ ...m, ...info(m, o) })).sort((a, z) => a.days - z.days);
+  const date = m => `<div class="dt ${m.days <= 1 ? 'soon' : ''}">${m.days <= 1 ? 'Eat by' : 'Until'} ${day(m.days)}</div>`;
+  const key = m => m.id + (m.cooked ? '~c' : '');
+  const open = (m, c, inner) => live ? `<button type="button" class="slotbtn ${c}" data-act="open" data-id="${key(m)}">${inner}</button>` : `<div class="${c}">${inner}</div>`;
+  const slot = m => `<div class="slot">${art(m)}<span class="n">${m.n}</span></div>`;
+  const cell = m => open(m, '', `${slot(m)}<div class="nm">${m.name}</div>${date(m)}`);
+  const empties = n => Array(Math.max(0, n)).fill('<div><div class="slot"></div></div>').join('');
+
+  let main;
+  if (!meals.length) main = '<p class="muted">No meals left. Ask your AI to plan some more.</p>';
+  else if (o.home === 'list') main = `<div class="rows">${meals.map(m => open(m, 'lrow', `<div class="slot">${art(m)}</div><div><div class="nm">${m.name}</div>${date(m)}</div><span class="n">×${m.n}</span>`)).join('')}</div>`;
+  else if (o.home === 'next') {
+    const [f, ...rest] = meals;
+    main = `<div class="hero">${slot(f)}<div><div class="nm">${f.name}</div>${date(f)}</div>${b('open', 'View meal', 'go full', `data-id="${key(f)}"`)}</div>` +
+      (rest.length ? `<div class="lbl">Then</div><div class="slots">${rest.map(cell).join('')}</div>` : '');
+  } else main = `<div class="slots">${meals.map(cell).join('')}${empties(meals.length <= 6 ? 6 - meals.length : 0)}</div>`;
+
+  const way = s.way && o.arrival === 'transit' ? `<div class="way"><span><b>On the way</b><br>Grilled cheese ×${2 * per('gc', o)}</span>${b('put', 'Put away')}</div>` : '';
+  const extras = o.extras === 'home' ? `<div class="lbl">Spare ingredients</div><div class="xt">${EXTRAS.map(x => `<span>${x}</span>`).join('')}</div>`
+    : o.extras === 'details' ? b('details', 'Fridge details', 'link') : '';
+  const last = s.past.at(-1), next = s.future.at(-1);
+  const head = `<div class="p-head"><b>Snacks</b>${b('undo', '↶', 'ic', `aria-label="Undo" ${last ? '' : 'disabled'}`)}${b('redo', '↷', 'ic', `aria-label="Redo" ${next ? '' : 'disabled'}`)}${b('history', '≡', 'ic', 'aria-label="History"')}</div>`;
+
+  let sheet = '';
+  const m = s.sel && meals.find(x => key(x) === s.sel);
+  if (s.view === 'meal' && m) {
+    const v = verb(o, m), hold = o.confirm === 'hold';
+    sheet = `<h4>${m.name} ×${m.n}</h4>
+      <p>Good until <b>${day(m.days)}</b>${m.ings.length ? `. ${m.ings.filter(i => i.lim).map((i, k) => k ? i.n.toLowerCase() : i.n).join(', ').replace(/, ([^,]*)$/, ' and $1')} will go first.` : '.'}</p>
+      ${m.thaw ? `<p>❄ ${m.thaw} is in the freezer. Thaw it in the fridge the night before.</p>` : ''}
+      ${m.ings.length ? `<ul class="ings">${m.ings.map(i => `<li class="${i.lim ? 'lim' : ''}"><span>${i.n}, ${i.q}</span><span>${i.frozen ? 'Freezer, ' : ''}${day(i.d)}</span></li>`).join('')}</ul>` : ''}
+      ${hold ? b('hold', `Hold to ${v.toLowerCase()} one`, 'go full hold') : b('warn', `${v} one`, 'go full')}
+      ${b('close', 'Close', 'full')}`;
+  } else if (s.view === 'warn' && m) {
+    const v = verb(o, m), u = m.cooked ? 'portion' : unit(o);
+    sheet = `<h4>${v} 1 ${u} of ${m.name}?</h4>
+      ${m.ings.length ? `<p class="warnbox">These will be used up:</p><ul class="ings">${m.ings.map(i => `<li><span>${i.n}</span><span>${i.q}</span></li>`).join('')}</ul>` : ''}
+      <p>You have ${m.n} now and will have ${m.n - 1} after this.${v === 'Cook' ? ` You’ll get ${FOOD[m.id].serves} cooked portions, good until ${day(3)}.` : ''}</p>
+      ${o.confirm === 'both' ? b('hold', `Hold to ${v.toLowerCase()} it`, 'go full hold') : b('commit', `Yes, ${v.toLowerCase()} it`, 'go full')}
+      ${b('close', 'Cancel', 'full')}`;
+  } else if (s.view === 'put') {
+    sheet = `<h4>Put groceries away</h4><p>For grilled cheese ×${2 * per('gc', o)}. Change a date if the package says something else.</p>
+      <ul class="ings"><li><span>☑ Bread, 8 slices</span><span>Pantry, ${day(14)}</span></li><li><span>☑ Cheddar, 8 slices</span><span>Fridge, ${day(21)}</span></li></ul>
+      ${b('stock', 'It’s all put away', 'go full')}${b('close', 'Not yet', 'full')}`;
+  } else if (s.view === 'history') {
+    const li = (t, who, gone) => `<li><span class="${gone ? 'gone' : ''}">${t}</span><span>${gone ? 'Undone' : who}</span></li>`;
+    sheet = `<h4>History</h4><ul class="ings">${s.future.map(e => li(e.label, 'You', true)).join('')}${[...s.past].reverse().map(e => li(e.label, 'You')).join('')}${li('Put away 7 batches', 'You')}${li('Planned 3 burritos, 2 burgers, 2 BLTs', 'Claude')}</ul>
+      <div class="two">${b('undo', 'Undo last', '', last ? '' : 'disabled')}${b('redo', 'Redo', '', next ? '' : 'disabled')}</div>${b('close', 'Close', 'full')}`;
+  } else if (s.view === 'details') {
+    sheet = `<h4>Fridge details</h4><p>Spare ingredients that no meal needs:</p><ul class="ings">${EXTRAS.map(x => { const [n, q] = x.split(', '); return `<li><span>${n}</span><span>${q}</span></li>`; }).join('')}</ul>
+      <p>Ingredients set aside for a meal are listed on that meal.</p>${b('close', 'Close', 'full')}`;
+  }
+  const toast = s.toast && !sheet ? `<div class="toast" ${live ? 'role="status"' : ''}><span>${s.toast}</span>${last ? b('undo', 'Undo') : ''}</div>` : '';
+  return `<div class="phone ${cls}" ${live ? '' : 'inert'}>${head}<div class="p-body" ${sheet && live ? 'inert' : ''}>${way}${main}${extras}</div>${sheet ? `<div class="scrim"><div class="sheet" ${live ? 'role="dialog" aria-label="Details"' : ''}>${sheet}</div></div>` : ''}${toast}</div>`;
+}
+
+/* ---------- live preview behaviour ---------- */
+let S = fresh(choice);
+const snap = () => JSON.stringify({ meals: S.meals, way: S.way });
+function change(label, fn) { S.past.push({ label, before: snap() }); S.future = []; fn(); S.past.at(-1).after = snap(); S.view = null; S.toast = label; }
+function commit() {
+  const [id, c] = S.sel.split('~'), m = S.meals.find(x => x.id === id && !!x.cooked === !!c);
+  if (!m || m.n < 1) return;
+  const cook = verb(choice, m) === 'Cook';
+  change(`${cook ? 'Cooked' : 'Ate'} 1 ${info(m, choice).name}`, () => {
+    m.n--;
+    if (cook) { const k = S.meals.find(x => x.id === id && x.cooked); k ? k.n += FOOD[id].serves : S.meals.push({ id, cooked: true, n: FOOD[id].serves }); }
+  });
+}
+const ACT = {
+  open: t => { S.sel = t.dataset.id; S.view = 'meal'; S.toast = ''; },
+  warn: () => { S.view = 'warn'; }, commit,
+  put: () => { S.view = 'put'; }, history: () => { S.view = 'history'; }, details: () => { S.view = 'details'; },
+  close: () => { S.view = null; },
+  stock: () => change('Put away grilled cheese', () => { S.way = false; S.meals.push({ id: 'gc', n: 2 * per('gc', choice) }); }),
+  undo: () => { const e = S.past.pop(); if (!e) return; S.future.push(e); Object.assign(S, JSON.parse(e.before)); if (S.view !== 'history') S.view = null; S.toast = 'Undone: ' + e.label; },
+  redo: () => { const e = S.future.pop(); if (!e) return; S.past.push(e); Object.assign(S, JSON.parse(e.after)); if (S.view !== 'history') S.view = null; S.toast = 'Redone: ' + e.label; },
+};
+const drawLive = () => { $('live').innerHTML = phone(choice, S, '', true); };
+function act(name, t) {
+  ACT[name]?.(t); drawLive();
+  const f = $('live').querySelector('.sheet button:not(:disabled), .toast button') || $('live').querySelector('.slotbtn, button:not(:disabled)');
+  f?.focus({ preventScroll: true });
+}
+$('live').addEventListener('click', e => { const t = e.target.closest('[data-act]'); if (t && t.dataset.act !== 'hold') act(t.dataset.act, t); });
+let timer;
+const holdStart = t => { if (timer) return; t.classList.add('on'); timer = setTimeout(() => { timer = null; act('commit', t); }, 1000); };
+const holdEnd = () => { clearTimeout(timer); timer = null; $('live').querySelector('.hold')?.classList.remove('on'); };
+$('live').addEventListener('pointerdown', e => { const t = e.target.closest('.hold'); if (t) holdStart(t); });
+['pointerup', 'pointercancel', 'pointerleave'].forEach(n => $('live').addEventListener(n, holdEnd));
+$('live').addEventListener('contextmenu', e => { if (e.target.closest('.hold')) e.preventDefault(); });
+$('live').addEventListener('keydown', e => {
+  if (e.key === 'Escape' && S.view) act('close');
+  const t = e.target.closest('.hold'); if (t && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); if (!e.repeat) holdStart(t); }
+});
+$('live').addEventListener('keyup', holdEnd);
+$('live').addEventListener('focusout', e => { if (e.target.closest?.('.hold')) holdEnd(); });
+$('reset-demo').onclick = () => { S = fresh(choice); drawLive(); };
+
+/* ---------- decisions UI ---------- */
+$('groups').innerHTML = GROUPS.map(g => `<div class="group"><h3>${g.name}</h3>${g.items.map(d => `
+  <fieldset id="d-${d.id}"><legend>${d.q}</legend>
+  <p class="why">${d.why ? d.why + ' ' : ''}${d.later.startsWith('Hard') ? `<b>${d.later}</b>` : d.later}</p>
+  ${d.chart ? '<figure class="chart" id="chart"></figure>' : ''}
+  <div class="opts">${d.opts.map(([v, t, desc], i) => `<label class="opt"><span class="opt-h"><input type="radio" id="r-${d.id}-${v}" name="${d.id}" value="${v}"><span>${t}${i ? '' : '<span class="pick">Suggested</span>'}</span></span><span class="opt-d">${desc}</span>${d.thumbs ? `<span class="thumb" aria-hidden="true" data-d="${d.id}" data-v="${v}"></span>` : ''}</label>`).join('')}</div>
+  </fieldset>`).join('')}</div>`).join('');
+
+function drawChart() {
+  const o = choice, m = info({ id: 'burger' }, o), max = 21;
+  $('chart').innerHTML = `<figcaption>Days a bacon burger’s ingredients keep. ${o.freezer === 'freezer' ? 'With the beef frozen, bacon sets the date.' : 'Fresh beef sets the date.'}</figcaption>` +
+    m.ings.map(i => `<div class="crow ${i.lim ? 'limit' : ''}"><span>${i.n}</span><span class="track"><span class="cbar ${i.lim ? 'limit' : ''}" style="width:${i.frozen ? 0 : i.d / max * 68}%"></span><span class="cval">${i.frozen ? '❄ 3 months, frozen' : i.d + (i.d === 1 ? ' day' : ' days')}</span></span></div>`).join('') +
+    `<p>Uses the cautious end of each USDA FoodKeeper range, for opened packages. Change the choice below to compare.</p>`;
+}
+function drawShots() {
+  const o = choice, base = (x = {}) => ({ ...fresh(o), ...x });
+  const label = `${o.batch === 'cook' ? 'Cooked' : 'Ate'} 1 BLT`;
+  const ate = base({ past: [{ label }], toast: label });
+  ate.meals.find(m => m.id === 'blt').n--;
+  if (o.batch === 'cook') ate.meals.push({ id: 'blt', cooked: true, n: 2 });
+  const list = [
+    ['The meal', 'What’s in it, how long it lasts, and which ingredient goes first.', base({ view: 'meal', sel: 'blt' })],
+    ...(o.confirm === 'hold' ? [] : [['The warning', 'Exactly what will leave the fridge, and how many you’ll have left.', base({ view: 'warn', sel: 'blt' })]]),
+    ['Undo', 'Offered right after each change. The arrows at the top work later too.', ate],
+    ['History', 'Every change by you or the AI, with undo and redo.', { ...ate, view: 'history', toast: '' }],
+    ...(o.arrival === 'transit' ? [['Putting groceries away', 'Check off what arrived. This starts the dates.', base({ view: 'put' })]] : []),
+    ...(o.extras === 'details' ? [['Fridge details', 'The spare ingredients, kept off the home screen.', base({ view: 'details' })]] : []),
+  ];
+  $('shots').innerHTML = list.map(([t, c, s]) => `<figure>${phone(o, s, 'shot')}<figcaption><b>${t}</b>${c}</figcaption></figure>`).join('');
+}
+function text() {
+  const lines = ALL.map((d, i) => { const o = d.opts.find(x => x[0] === choice[d.id]); return `${i + 1}. ${d.short}: ${o[1]}${choice[d.id] === PICKS[d.id] ? '' : ' (changed)'}`; });
+  return ['My choices for the snack inventory plan:', ...lines, ...(notes.trim() ? ['', 'Notes: ' + notes.trim()] : [])].join('\n');
+}
+function status() {
+  const n = ALL.filter(d => choice[d.id] !== PICKS[d.id]).length;
+  $('status').textContent = n ? `${n} of ${ALL.length} changed from the suggestions` : `All ${ALL.length} on the suggested option`;
+  $('reset').disabled = !n;
+}
+function save() { try { localStorage.setItem(KEY, JSON.stringify({ choice, notes })); } catch {} }
+function draw() {
+  ALL.forEach(d => { $(`r-${d.id}-${choice[d.id]}`).checked = true; });
+  document.querySelectorAll('.thumb').forEach(t => {
+    const o = { ...choice, [t.dataset.d]: t.dataset.v }, s = fresh(o);
+    if (t.dataset.d === 'confirm') { s.sel = 'blt'; s.view = t.dataset.v === 'hold' ? 'meal' : 'warn'; }
+    t.innerHTML = phone(o, s, 'small');
+  });
+  drawLive(); drawChart(); drawShots(); status(); $('out').value = text();
+}
+$('groups').addEventListener('change', e => {
+  if (!e.target.name) return;
+  choice[e.target.name] = e.target.value;
+  if (['batch', 'arrival'].includes(e.target.name)) S = fresh(choice);
+  S.view = null; save(); draw();
+});
+$('notes').value = notes;
+$('notes').addEventListener('input', e => { notes = e.target.value; save(); $('out').value = text(); });
+$('reset').onclick = () => { choice = { ...PICKS }; S = fresh(choice); save(); draw(); };
+$('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText(text()); $('status').textContent = 'Copied. Paste it into our chat.'; }
+  catch { $('out').focus(); $('out').select(); $('status').textContent = 'Your browser blocked copying. The text is selected, so copy it from there.'; }
+};
+draw();
+})();
+</script>
+</body>
+</html>

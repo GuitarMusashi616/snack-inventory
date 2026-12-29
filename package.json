@@ -1,0 +1,20 @@
+{
+  "name": "snack-inventory",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "host": "node scripts/host.js",
+    "stop": "node scripts/host.js stop",
+    "status": "node scripts/host.js status",
+    "test": "node --test \"tests/*.test.js\""
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "qrcode": "^1.5.4",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1"
+  }
+}
