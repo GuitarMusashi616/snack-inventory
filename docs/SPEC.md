@@ -93,7 +93,8 @@ Choices made while building Core:
 - If only part of an item arrives, the rest stays on the way. Food that came for a batch still waiting is held for it, not shown as spare. `amount: 0` means missing.
 - A `goodUntil` equal to the date the form was showing isn't treated as a package date, so changing only the place gets the right date.
 - Cancelling takes the newest batches first. Food already put away for them becomes spare.
-- `cook` prefers any batch with nothing frozen, then the one that spoils first. A grid slot's date, limits and ingredients describe that same batch.
+- `cook` prefers any batch with nothing frozen, then the one that spoils first. A grid slot's `ingredients` describe that batch, but its `goodUntil` and `limitedBy` are always the soonest across the stack, so nothing spoils unseen. `dates` lists every date in the stack.
+- `onTheWay.held` is food that has arrived for a meal still waiting on something else. Screens show it with its date.
 - Moving or thawing past-date food keeps its old date.
 - `throwOut` removes the soonest dates first. `count` defaults to 1, or for a spare is an amount and defaults to all of it.
 - `setSpare` `amount` is the spare part only, as `state.spares` shows it, so it can't cut into what meals have set aside. 0 removes the spare. With `stockId`, fields left out stay the same, and correcting anything but the amount of a shared pack gives the spare its own entry.
@@ -107,14 +108,15 @@ Choices made while building Core:
   "rev": 12, "today": "2026-12-29",
   "meals": [            // the home grid: soonest date first
     { "key": "batch:3", "kind": "batch", "recipeId": 3, "name": "Extra crispy burrito", "icon": ["16 strings"],
-      "count": 3, "servings": 4, "goodUntil": "2027-01-01", "daysLeft": 3, "limitedBy": ["Avocado"], "estimated": false,
+      "count": 3, "servings": 4, "goodUntil": "2027-01-01", "daysLeft": 3, "dates": [{ "goodUntil": "2027-01-01", "count": 3 }], "limitedBy": ["Avocado"], "estimated": false,
       "frozen": ["Ground beef"], "thawedCount": 0,
       "ingredients": [ { "name": "Ground beef", "amount": 1, "unit": "lb", "place": "freezer", "goodUntil": "2027-03-29", "limiting": false } ],  // of the batch that would be used next
       "sourceUrl": "https://…", "steps": "…" },
     { "key": "cooked:3", "kind": "cooked", "recipeId": 3, "name": "Extra crispy burrito", "icon": [], "count": 4, "goodUntil": "2027-01-01", "daysLeft": 3, "limitedBy": [], "ingredients": [] }
   ],
   "onTheWay": { "meals": [ { "recipeId": 5, "name": "Grilled cheese", "count": 2 } ],
-                "items": [ { "stockId": 9, "name": "Bread", "amount": 8, "unit": "slices", "place": "pantry", "goodUntil": "2027-01-12", "dateSource": "usda", "neededFor": ["Grilled cheese"] } ] },
+                "items": [ { "stockId": 9, "name": "Bread", "amount": 8, "unit": "slices", "place": "pantry", "goodUntil": "2027-01-12", "dateSource": "usda", "neededFor": ["Grilled cheese"] } ],
+                "held": [ { "name": "Cheddar", "amount": 8, "unit": "slices", "place": "fridge", "goodUntil": "2027-01-19", "daysLeft": 21, "dateSource": "usda", "neededFor": ["Grilled cheese"] } ] },
   "spares": [ { "stockId": 4, "name": "Bacon", "amount": 2, "unit": "slices", "place": "fridge", "goodUntil": "2027-01-05", "daysLeft": 7, "dateSource": "usda" } ],
   "recipes": [ { "id": 3, "name": "…", "servings": 4, "sourceUrl": "…", "icon": [] } ],
   "history": [ { "id": 12, "at": "ISO time", "who": "claude", "label": "Planned 3 Extra crispy burrito", "undone": false } ],  // newest first, last 50

@@ -87,7 +87,7 @@ test('food is never lost or counted twice, whatever the order', t => {
     const end = store.state();
     let steps = 0;
     for (; store.state().canUndo; steps++) store.act('undo');
-    assert.deepEqual(contents(store.state()), { meals: [], onTheWay: { meals: [], items: [] }, spares: [], recipes: [] });
+    assert.deepEqual(contents(store.state()), { meals: [], onTheWay: { meals: [], items: [], held: [] }, spares: [], recipes: [] });
     for (; steps; steps--) store.act('redo');
     assert.deepEqual(contents(store.state()), contents(end));
     db.close();

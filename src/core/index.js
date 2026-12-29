@@ -1,13 +1,13 @@
 // The one way in: openStore({ path, now }) -> { act, preview, state, getRecipe, rev, close }.
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ACTIONS, cookOrder, cookedRows, ingredientLines, loadBatch, recipeById, spareIn } from './actions.js';
+import { ACTIONS, cookOrder, cookedRows, ingredientLines, loadBatch, recipeById, soonest, spareIn } from './actions.js';
 import { daysBetween, localDay } from './dates.js';
 import { openDb } from './db.js';
 import { invalid } from './errors.js';
 import { BOWL } from './icons.js';
 import { dateFor } from './shelf-life.js';
-import { shown } from './units.js';
+import { shown, tidy } from './units.js';
 import { fields } from './validate.js';
 
 export { StoreError } from './errors.js';
@@ -24,6 +24,8 @@ const defaultPath = () => process.env.SNACKS_DB || join(fileURLToPath(new URL('.
 export function openStore({ path = defaultPath(), now = () => new Date() } = {}) {
   const db = openDb(path, now);
   const today = () => localDay(now());
+  const datesOf = (rows, countOf) => [...Map.groupBy(rows.toSorted(soonest), row => row.goodUntil)]
+    .map(([goodUntil, same]) => ({ goodUntil, count: same.reduce((sum, row) => sum + countOf(row), 0) }));
 
   function readState(r) {
     const day = today();
@@ -36,10 +38,12 @@ export function openStore({ path = defaultPath(), now = () => new Date() } = {})
       const recipe = recipes.get(recipeId);
       const [next] = cookOrder(ready);
       const lines = ingredientLines(next.parts);
-      const limiting = lines.filter(line => line.goodUntil === next.goodUntil);
+      // The slot warns about whichever batch spoils first, even when a thawed one would be cooked before it.
+      const [first] = ready.toSorted(soonest);
+      const limiting = ingredientLines(first.parts).filter(line => line.goodUntil === first.goodUntil);
       meals.push({
         key: `batch:${recipeId}`, kind: 'batch', recipeId, name: recipe.name, icon: iconOf(recipe),
-        count: ready.length, servings: next.servings, goodUntil: next.goodUntil, daysLeft: daysBetween(day, next.goodUntil),
+        count: ready.length, servings: next.servings, goodUntil: first.goodUntil, daysLeft: daysBetween(day, first.goodUntil), dates: datesOf(ready, () => 1),
         limitedBy: [...new Set(limiting.map(line => line.name))], estimated: limiting.some(line => line.dateSource === 'estimate'),
         frozen: [...new Set(lines.filter(line => line.place === 'freezer').map(line => line.name))],
         thawedCount: ready.filter(batch => batch.thawed).length,
@@ -53,6 +57,7 @@ export function openStore({ path = defaultPath(), now = () => new Date() } = {})
       meals.push({
         key: `cooked:${recipeId}`, kind: 'cooked', recipeId, name: recipe.name, icon: iconOf(recipe),
         count: rows.reduce((sum, row) => sum + row.portions, 0), goodUntil: rows[0].goodUntil, daysLeft: daysBetween(day, rows[0].goodUntil),
+        dates: datesOf(rows, row => row.portions),
         limitedBy: [], ingredients: [],
       });
     }
@@ -70,6 +75,16 @@ export function openStore({ path = defaultPath(), now = () => new Date() } = {})
       };
     });
 
+    // Food already here for a meal that is still missing something else.
+    const held = r.all('stock', "state = 'stocked'").flatMap(stock => {
+      const parts = waiting.flatMap(batch => batch.parts.filter(part => part.stock.id === stock.id).map(part => ({ batch, amount: part.reservation.amount })));
+      return !parts.length ? [] : [{
+        name: stock.name, amount: shown(tidy(parts.reduce((sum, part) => sum + part.amount, 0))), unit: stock.unit, place: stock.place,
+        goodUntil: stock.goodUntil, daysLeft: daysBetween(day, stock.goodUntil), dateSource: stock.dateSource,
+        neededFor: [...new Set(parts.map(part => recipes.get(part.batch.recipeId).name))],
+      }];
+    }).sort((a, b) => a.daysLeft - b.daysLeft || a.name.localeCompare(b.name));
+
     const spares = r.all('stock', "state = 'stocked'").map(stock => ({ stock, amount: spareIn(r, stock) })).filter(spare => spare.amount > 0)
       .map(({ stock, amount }) => ({
         stockId: stock.id, name: stock.name, amount: shown(amount), unit: stock.unit, place: stock.place,
@@ -82,7 +97,7 @@ export function openStore({ path = defaultPath(), now = () => new Date() } = {})
       rev: db.rev(), today: day, meals,
       onTheWay: {
         meals: [...Map.groupBy(waiting, batch => batch.recipeId)].map(([recipeId, list]) => ({ recipeId, name: recipes.get(recipeId).name, count: list.length })),
-        items,
+        items, held,
       },
       spares,
       recipes: [...recipes.values()].map(recipe => ({ id: recipe.id, name: recipe.name, servings: recipe.servings, sourceUrl: recipe.sourceUrl, icon: iconOf(recipe) }))

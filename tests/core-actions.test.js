@@ -284,3 +284,26 @@ test('mistakes are explained and change nothing', t => {
   ]) assert.throws(() => store.act(name, args), error => ['invalid', 'not_found'].includes(error.code) && message.test(error.message), `${name} ${JSON.stringify(args)}`);
   assert.equal(store.state().rev, rev);
 });
+
+test('a stack shows its soonest date, even when a later batch would be cooked first', t => {
+  const { store, clock, add, plan, way, meal } = setup(t);
+  const id = add(BURRITO);
+  plan(id, 1);
+  store.act('putAway', {}); // beef frozen, avocado good until Jan 1
+  clock.now = new Date(2026, 11, 31, 12);
+  plan(id, 1);
+  store.act('putAway', { items: [{ stockId: way('Ground beef').stockId, place: 'fridge', goodUntil: '2027-01-02' }] });
+  const stack = meal(`batch:${id}`);
+  assert.equal(stack.ingredients.find(i => i.name === 'Ground beef').place, 'fridge', 'the batch with nothing frozen is next');
+  assert.deepEqual([stack.goodUntil, stack.limitedBy], ['2027-01-01', ['Avocado']]);
+  assert.deepEqual(stack.dates, [{ goodUntil: '2027-01-01', count: 1 }, { goodUntil: '2027-01-02', count: 1 }]);
+});
+
+test('food held for a waiting meal is still shown, with its date', t => {
+  const { store, add, plan, way } = setup(t);
+  plan(add(BURRITO), 2);
+  store.act('putAway', { items: [{ stockId: way('Ground beef').stockId, missing: true }] });
+  assert.deepEqual(store.state().spares, []);
+  assert.deepEqual(store.state().onTheWay.held, [{
+    name: 'Avocado', amount: 4, unit: '', place: 'fridge', goodUntil: '2027-01-01', daysLeft: 3, dateSource: 'usda', neededFor: ['Burrito'] }]);
+});

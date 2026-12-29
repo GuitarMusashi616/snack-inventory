@@ -38,7 +38,7 @@ export function loadBatch(db, batch) {
 }
 
 const readyBatches = (db, recipeId) => db.all('batches', "state = 'ready' AND recipeId = ?", recipeId).map(batch => loadBatch(db, batch));
-const soonest = (a, b) => (a.goodUntil < b.goodUntil ? -1 : a.goodUntil > b.goodUntil ? 1 : a.id - b.id);
+export const soonest = (a, b) => (a.goodUntil < b.goodUntil ? -1 : a.goodUntil > b.goodUntil ? 1 : a.id - b.id);
 
 /** Cooking order: batches with nothing frozen first, then the one that spoils first. */
 export const cookOrder = batches => batches.toSorted((a, b) => a.frozen - b.frozen || soonest(a, b));
