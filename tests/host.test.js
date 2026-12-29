@@ -182,6 +182,31 @@ test('WSL: still starts before setup, and gives the command', { skip: !inWsl }, 
   assert.match(broken.out, /Couldn't ask Windows/)
 })
 
+test('WSL: setup reports what really happened', { skip: !inWsl }, () => {
+  // The first PowerShell call is the admin one and answers with its result. Later ones report the state.
+  const answer = (result, state) => {
+    windowsSays(state)
+    rmSync(join(dir, 'asked'), { force: true })
+    executable(join(dir, 'powershell'),
+      `if [ -e '${dir}/asked' ]; then cat '${dir}/windows.json'; else touch '${dir}/asked'; echo ${result}; fi`)
+  }
+  const off = { ...READY, proxy: false, firewall: false, reachable: null }
+
+  answer(0, READY)
+  assert.match(host(['setup']).out, /Setup is done/)
+  answer(0, off)
+  assert.match(host(['setup', '--remove']).out, /Removed/)
+  answer('cancelled', off)
+  assert.match(host(['setup']).out, /Cancelled. Nothing was changed/)
+  for (const [args, result, state] of [[[], 1, off], [[], 0, off], [['--remove'], 0, READY]]) {
+    answer(result, state)
+    const { code, out } = host(['setup', ...args])
+    assert.equal(code, 1)
+    assert.match(out, /didn't finish/)
+  }
+  assert.match(host(['setup', '--undo']).out, /isn't an option/)
+})
+
 test('outside WSL NAT, uses this machine and never calls Windows', () => {
   networkMode('mirrored')
   executable(join(dir, 'powershell'), `touch '${join(dir, 'called')}'`)
@@ -189,5 +214,6 @@ test('outside WSL NAT, uses this machine and never calls Windows', () => {
   assert.equal(code, 0)
   assert.doesNotMatch(out, /:4747|setup/)
   assert.match(out, new RegExp(`http://[\\d.]+:${port}|isn't on a network`))
+  assert.match(host(['setup']).out, /No setup needed/)
   assert.equal(existsSync(join(dir, 'called')), false)
 })

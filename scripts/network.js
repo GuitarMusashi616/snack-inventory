@@ -3,6 +3,7 @@ import { execFile } from 'node:child_process'
 import dgram from 'node:dgram'
 import { existsSync, readFileSync } from 'node:fs'
 import { networkInterfaces, release } from 'node:os'
+import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 
 const run = promisify(execFile)
@@ -41,6 +42,33 @@ export async function windowsState(wslPort, { probe = false } = {}) {
   const out = await powershell(
     `& {\n${script}\n} -ListenPort ${WINDOWS_PORT} -WslPort ${wslPort} -Probe $${probe}`)
   return JSON.parse(out)
+}
+
+/**
+ * Opens windows-setup.ps1 as admin, which makes Windows ask the user for permission.
+ * Returns its exit code, or 'cancelled' if they said no. `verb` is only changed to try it without admin.
+ */
+export async function runWindowsSetup(wslPort, { remove = false, verb = 'runas' } = {}) {
+  const file = new URL('./windows-setup.ps1', import.meta.url)
+  const { stdout } = await run('wslpath', ['-w', fileURLToPath(file)])
+  const args = `-NoProfile -ExecutionPolicy Bypass -File "${stdout.trim()}"`
+    + ` -ListenPort ${WINDOWS_PORT} -WslPort ${wslPort}${remove ? ' -Remove' : ''}`
+  const quote = (text) => `'${text.replaceAll("'", "''")}'`
+  const out = await powershell(`
+$start = New-Object Diagnostics.ProcessStartInfo
+$start.FileName = "$PSHOME\\powershell.exe"
+$start.Arguments = ${quote(args)}
+$start.WorkingDirectory = $env:SystemRoot
+$start.UseShellExecute = $true
+$start.Verb = ${quote(verb)}
+try {
+  $process = [Diagnostics.Process]::Start($start)
+  $process.WaitForExit()
+  $process.ExitCode
+} catch {
+  if ($_.Exception.InnerException.NativeErrorCode -eq 1223) { 'cancelled' } else { throw }
+}`, { timeout: 0 })
+  return out === 'cancelled' ? out : Number(out)
 }
 
 /** This machine's own address on the home network, or null when it isn't on one. */

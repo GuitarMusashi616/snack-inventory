@@ -1,4 +1,5 @@
 // Runs the web server in the background: start (default), stop, status.
+// Also `setup` and `setup --remove`, the one-time Windows change that lets phones in.
 //
 // Environment, mostly for tests:
 //   PORT             the server's port (default 4748)
@@ -12,7 +13,7 @@ import net from 'node:net'
 import { join, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import QRCode from 'qrcode'
-import { WINDOWS_PORT, isWslNat, lanAddress, windowsState } from './network.js'
+import { WINDOWS_PORT, isWslNat, lanAddress, runWindowsSetup, windowsState } from './network.js'
 
 const ROOT = resolve(import.meta.dirname, '..')
 const SERVER = resolve(ROOT, process.env.SNACKS_SERVER || 'src/server.js')
@@ -216,6 +217,32 @@ async function status() {
   else console.log("Snack inventory isn't running. Start it with npm run host.")
 }
 
+async function setup(options) {
+  const remove = options.includes('--remove')
+  const unknown = options.find((option) => option !== '--remove')
+  if (unknown) throw new Problem(`"${unknown}" isn't an option. Use ${SETUP}, or ${SETUP} --remove.`)
+  if (!await isWslNat()) {
+    console.log('No setup needed: this computer can take connections from phones directly.')
+    return
+  }
+
+  console.log('Windows will ask for permission. Choose Yes to continue.')
+  const result = await runWindowsSetup(PORT, { remove })
+  if (result === 'cancelled') throw new Problem('Cancelled. Nothing was changed.')
+  const windows = await windowsState(PORT)
+  const done = remove ? !windows.proxy && !windows.firewall : windows.proxy && windows.firewall
+  if (result !== 0 || !done) {
+    throw new Problem(`${remove ? 'Removing the setup' : 'The setup'} didn't finish (code ${result}).`)
+  }
+
+  if (remove) {
+    console.log('Removed. Phones can no longer connect.')
+    return
+  }
+  console.log('Setup is done. You only need to do this once.')
+  await status()
+}
+
 // --- Addresses ---
 
 async function showAddresses(port) {
@@ -262,7 +289,7 @@ async function showPhoneAddress(url) {
 
 // --- Run ---
 
-const commands = { start, stop, status }
+const commands = { start, stop, status, setup }
 const [name = 'start', ...rest] = process.argv.slice(2)
 
 try {
