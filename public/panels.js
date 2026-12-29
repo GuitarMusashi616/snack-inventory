@@ -16,7 +16,9 @@ document.addEventListener('click', event => {
   // The same spot, moments later, but something else is there now: that tap was meant for what has just gone.
   const slipped = event.detail > 0 && tap.time - lastTap.time < SETTLE_MS && Math.hypot(tap.x - lastTap.x, tap.y - lastTap.y) < 30
     && button !== lastTap.button && !(tap.key && tap.key === lastTap.key);
-  if (!slipped && !event.target.closest('[aria-disabled="true"]')) { lastTap = tap; return; }
+  const off = event.target.closest('[aria-disabled="true"]');
+  // Keyboard presses (detail 0) don't slip onto new buttons, so only a button that's sending ignores them.
+  if (!slipped && (!off || (event.detail === 0 && !off.hasAttribute('aria-busy')))) { lastTap = tap; return; }
   event.preventDefault();
   event.stopImmediatePropagation();
 }, true);
@@ -149,9 +151,10 @@ onChange(() => { if (undoRev !== null && app.state.rev !== undoRev) toastBox.que
 panel.addEventListener('close', () => { if (!panel.open && panel.contains(toastBox)) document.body.append(toastBox); });
 
 let stepping = false;
+let lastStep = { name: null, at: -Infinity };
 /** Undoes or redoes one change, and only one for a double tap. */
 export async function step(name, rev = app.state.rev) {
-  if (stepping) return;
+  if (stepping || (lastStep.name === name && performance.now() - lastStep.at < SETTLE_MS)) return;
   stepping = true;
   try {
     const { label } = await act(name, {}, rev);
@@ -163,5 +166,6 @@ export async function step(name, rev = app.state.rev) {
     if (view) focusPanel();
     else (byKey(name)?.disabled === false ? byKey(name) : document.getElementById('title')).focus({ preventScroll: true });
   }
-  setTimeout(() => { stepping = false; }, SETTLE_MS);
+  stepping = false;
+  lastStep = { name, at: performance.now() };
 }

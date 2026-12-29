@@ -73,7 +73,8 @@ export const daysBetween = (from, to) => Math.round((utc(to) - utc(from)) / 86_4
 /** 'Jan 5', with the year when it's most of a year away. */
 export function day(value, today) {
   const far = today && Math.abs(daysBetween(today, value)) > 300;
-  return utc(value).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: far ? 'numeric' : undefined, timeZone: 'UTC' });
+  return utc(value).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: far ? 'numeric' : undefined, timeZone: 'UTC' })
+    .replaceAll(' ', '\u00a0'); // never split over two lines
 }
 
 /** The short date line under an item. */

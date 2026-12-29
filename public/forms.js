@@ -35,7 +35,7 @@ export function formSheet(title, content, { yes, cancel, save }) {
     novalidate: true,
     async onsubmit(event) {
       event.preventDefault();
-      if (button.getAttribute('aria-disabled') === 'true') return;
+      if (button.hasAttribute('aria-busy')) return;
       failed.textContent = '';
       busy(button, true);
       try {
