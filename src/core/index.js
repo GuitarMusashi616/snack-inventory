@@ -1,7 +1,7 @@
 // The one way in: openStore({ path, now }) -> { act, preview, state, getRecipe, rev, close }.
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ACTIONS, cookOrder, cookedRows, ingredientLines, loadBatch, recipeById, soonest, spareIn } from './actions.js';
+import { ACTIONS, cookOrder, cookedRows, ingredientCoverage, ingredientLines, loadBatch, recipeById, reservedLots, soonest, spareCoverage, spareLots } from './actions.js';
 import { daysBetween, localDay } from './dates.js';
 import { openDb } from './db.js';
 import { invalid } from './errors.js';
@@ -32,6 +32,7 @@ export function openStore({ path = defaultPath(), now = () => new Date() } = {})
     const recipes = new Map(r.all('recipes').map(recipe => [recipe.id, recipe]));
     const iconOf = recipe => recipe.icon ?? BOWL;
     const batches = r.all('batches', "state IN ('ready', 'on_the_way')").map(batch => loadBatch(r, batch));
+    const lots = spareLots(r);
 
     const meals = [];
     for (const [recipeId, ready] of Map.groupBy(batches.filter(batch => batch.state === 'ready'), batch => batch.recipeId)) {
@@ -44,6 +45,8 @@ export function openStore({ path = defaultPath(), now = () => new Date() } = {})
       meals.push({
         key: `batch:${recipeId}`, kind: 'batch', recipeId, name: recipe.name, icon: iconOf(recipe),
         count: ready.length, servings: next.servings, goodUntil: first.goodUntil, daysLeft: daysBetween(day, first.goodUntil), dates: datesOf(ready, () => 1),
+        portions: ready.reduce((sum, batch) => sum + batch.servings, 0),
+        coverage: ingredientCoverage(lines, reservedLots(ready), day),
         limitedBy: [...new Set(limiting.map(line => line.name))], estimated: limiting.some(line => line.dateSource === 'estimate'),
         frozen: [...new Set(lines.filter(line => line.place === 'freezer').map(line => line.name))],
         thawedCount: ready.filter(batch => batch.thawed).length,
@@ -85,10 +88,9 @@ export function openStore({ path = defaultPath(), now = () => new Date() } = {})
       }];
     }).sort((a, b) => a.daysLeft - b.daysLeft || a.name.localeCompare(b.name));
 
-    const spares = r.all('stock', "state = 'stocked'").map(stock => ({ stock, amount: spareIn(r, stock) })).filter(spare => spare.amount > 0)
-      .map(({ stock, amount }) => ({
-        stockId: stock.id, name: stock.name, amount: shown(amount), unit: stock.unit, place: stock.place,
-        goodUntil: stock.goodUntil, daysLeft: daysBetween(day, stock.goodUntil), dateSource: stock.dateSource,
+    const spares = lots.map(({ id, name, amount, unit, place, goodUntil, dateSource }) => ({
+        stockId: id, name, amount: shown(amount), unit, place, goodUntil,
+        daysLeft: daysBetween(day, goodUntil), dateSource,
       }))
       .sort((a, b) => a.daysLeft - b.daysLeft || a.name.localeCompare(b.name));
 
@@ -100,7 +102,10 @@ export function openStore({ path = defaultPath(), now = () => new Date() } = {})
         items, held,
       },
       spares,
-      recipes: [...recipes.values()].map(recipe => ({ id: recipe.id, name: recipe.name, servings: recipe.servings, sourceUrl: recipe.sourceUrl, icon: iconOf(recipe) }))
+      recipes: [...recipes.values()].map(recipe => ({
+        id: recipe.id, name: recipe.name, servings: recipe.servings, sourceUrl: recipe.sourceUrl,
+        icon: iconOf(recipe), steps: recipe.steps, spares: spareCoverage(recipe, lots, day),
+      }))
         .sort((a, b) => a.name.localeCompare(b.name)),
       history: entries, canUndo, canRedo,
     };

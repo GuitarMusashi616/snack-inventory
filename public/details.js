@@ -13,17 +13,20 @@ export function openDetails() {
     return sheet('panel', 'Fridge details', [
       spares.length
         ? h('p', { class: 'muted' }, 'Spare food that no meal needs. Food set aside for a meal is listed on that meal.')
-        : h('p', { class: 'muted' }, 'No spare food. Add what you have, and Claude will plan around it before shopping.'),
+        : h('p', { class: 'muted' }, app.readOnly ? 'No spare food.' : 'No spare food. Add what you have, and Claude will plan around it before shopping.'),
       Object.keys(PLACES).filter(place => byPlace.has(place)).map(place => h('section', {}, h('h3', {}, PLACES[place]),
         h('ul', { class: 'spares' }, byPlace.get(place).map(spareRow)))),
       held.length > 0 && h('section', {}, h('h3', {}, 'Held for a meal still on the way'), heldRows(held)),
-    ], [h('button', { type: 'button', class: 'btn go', 'data-key': 'add', onclick: () => openSpare() }, 'Add food'), closeButton()]);
+    ], [!app.readOnly && h('button', { type: 'button', class: 'btn go', 'data-key': 'add', onclick: () => openSpare() }, 'Add food'), closeButton()]);
   });
 }
 
 function spareRow(spare) {
   const { today } = app.state;
   const until = `${spare.daysLeft < 0 ? 'Past' : 'Until'} ${day(spare.goodUntil, today)}`;
+  if (app.readOnly) return h('li', { class: 'row' },
+    h('span', {}, `${spare.name}, ${amount(spare.amount, spare.unit)}`),
+    h('small', { class: spare.daysLeft <= 1 && 'soon' }, until, spare.dateSource === 'estimate' && ' (estimate)'));
   return h('li', {}, h('button', { type: 'button', class: 'row', 'data-key': `spare:${spare.stockId}`, onclick: () => openSpare(spare) },
     h('span', {}, `${spare.name}, ${amount(spare.amount, spare.unit)}`),
     h('small', { class: spare.daysLeft <= 1 && 'soon' }, until, spare.dateSource === 'estimate' && ' (estimate)'),

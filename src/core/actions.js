@@ -59,14 +59,50 @@ export function ingredientLines(parts) {
 }
 
 /** Joined { name, amount, unit } lines for a preview or a shopping list. */
-function sumUp(lines) {
+function joinedAmounts(lines) {
   const out = [];
   for (const { name, amount, unit } of lines) {
     const same = out.find(line => foodKey(line.name) === foodKey(name) && convert(amount, unit, line.unit) !== null);
     if (same) same.amount = tidy(same.amount + convert(amount, unit, same.unit));
     else out.push({ name, amount, unit });
   }
-  return out.map(line => ({ ...line, amount: shown(line.amount) }));
+  return out;
+}
+
+const sumUp = lines => joinedAmounts(lines).map(line => ({ ...line, amount: shown(line.amount) }));
+
+function matchingLots(ingredient, lots) {
+  const key = foodKey(ingredient.name);
+  return lots.filter(lot => foodKey(lot.name) === key && convert(lot.amount, lot.unit, ingredient.unit) !== null);
+}
+
+export function ingredientCoverage(requirements, lots, today) {
+  return joinedAmounts(requirements).map(ingredient => {
+    const { name, amount: needed, unit } = ingredient;
+    const matching = matchingLots(ingredient, lots).map(lot => ({
+      amount: convert(lot.amount, lot.unit, unit), place: lot.place,
+      goodUntil: lot.goodUntil, dateSource: lot.dateSource,
+    }));
+    const byDate = Map.groupBy(matching, lot => [lot.goodUntil, lot.place, lot.dateSource].join('|'));
+    const datedLots = [...byDate.values()].map(same => ({ ...same[0], amount: total(same.map(lot => lot.amount)) }));
+    const available = total(datedLots.filter(lot => lot.goodUntil >= today).map(lot => lot.amount));
+    return { name, unit, needed, available, lots: datedLots };
+  });
+}
+
+export function spareLots(db) {
+  return db.all('stock', "state = 'stocked'").map(stock => ({ ...stock, amount: spareIn(db, stock) }))
+    .filter(lot => lot.amount > 0).sort(soonest);
+}
+
+export function spareCoverage(recipe, lots, today) {
+  const ingredients = ingredientCoverage(recipe.ingredients, lots, today);
+  const portions = Math.min(...ingredients.map(({ available, needed }) => Math.floor((available + Math.min(DUST, needed * 1e-6)) * recipe.servings / needed)));
+  return { ingredients, portions };
+}
+
+export function reservedLots(batches) {
+  return batches.flatMap(batch => batch.parts.map(({ reservation, stock }) => ({ ...stock, amount: reservation.amount }))).sort(soonest);
 }
 
 // ---------- writing ----------
@@ -384,14 +420,89 @@ function takePortions(tx, recipe, count) {
 }
 
 function eat(tx, args, today) {
-  fields(args, ['recipeId'], 'eat');
+  fields(args, ['recipeId', 'count'], 'eat');
   const recipe = recipeById(tx, args.recipeId);
-  const { have, from } = takePortions(tx, recipe, 1);
+  const count = idOf(args.count ?? 1, 'count');
+  const { have, from } = takePortions(tx, recipe, count);
   return {
-    label: `Ate 1 ${recipe.name}`,
+    label: `Ate ${count} ${recipe.name}`,
     preview: {
-      title: `Eat 1 portion of ${recipe.name}?`, usedUp: [{ name: `Cooked ${recipe.name}`, amount: 1, unit: 'portion' }],
-      before: have, after: have - 1, warnings: pastWarnings([{ name: `Cooked ${recipe.name}`, goodUntil: from[0].goodUntil }], today),
+      title: `Eat ${portionsWord(count)} of ${recipe.name}?`,
+      usedUp: [{ name: `Cooked ${recipe.name}`, amount: count, unit: 'portion' }],
+      before: have, after: have - count, warnings: pastWarnings([{ name: `Cooked ${recipe.name}`, goodUntil: from[0].goodUntil }], today),
+    },
+  };
+}
+
+function useServings(tx, args, today) {
+  fields(args, ['recipeId', 'count', 'source'], 'useServings');
+  const recipe = recipeById(tx, args.recipeId);
+  const count = idOf(args.count, 'count');
+  if (args.source === 'spares') return useSpareServings(tx, recipe, count, today);
+  if (args.source !== 'batch') throw invalid('source must be "batch" or "spares".');
+  const ready = cookOrder(readyBatches(tx, recipe.id));
+  const before = ready.reduce((sum, batch) => sum + batch.servings, 0);
+  if (count > before) throw invalid(`Only ${portionsWord(before)} of ${recipe.name} are set aside.`);
+
+  const used = [];
+  let servings = count;
+  for (const batch of ready) {
+    if (!servings) break;
+    const part = Math.min(servings, batch.servings);
+    for (const { reservation, stock } of batch.parts) {
+      const left = tidy(reservation.amount * (batch.servings - part) / batch.servings);
+      const usedAmount = tidy(reservation.amount - left);
+      if (left > DUST) tx.update('reservations', reservation.id, { amount: left });
+      else tx.remove('reservations', reservation.id);
+      const taken = left > DUST ? usedAmount : reservation.amount;
+      take(tx, stock.id, taken);
+      used.push({ ...stock, amount: convert(taken, stock.unit, reservation.unit), unit: reservation.unit });
+    }
+    if (part === batch.servings) tx.update('batches', batch.id, { state: 'cooked' });
+    else tx.update('batches', batch.id, { servings: batch.servings - part });
+    servings -= part;
+  }
+  const remaining = reservedLots(readyBatches(tx, recipe.id));
+  return servingChange(recipe, count, before, used, remaining, today);
+}
+
+function useSpareServings(tx, recipe, count, today) {
+  const lots = spareLots(tx);
+  const { portions: before } = spareCoverage(recipe, lots, today);
+  if (count > before) throw invalid(`The spare ingredients cover only ${portionsWord(before)} of ${recipe.name}.`);
+
+  const used = [];
+  for (const ingredient of joinedAmounts(recipe.ingredients)) {
+    let need = tidy(ingredient.amount * count / recipe.servings);
+    for (const lot of matchingLots(ingredient, lots.filter(lot => lot.amount > 0 && lot.goodUntil >= today))) {
+      if (need <= 0) break;
+      const taken = Math.min(lot.amount, convert(need, ingredient.unit, lot.unit));
+      if (!taken) continue;
+      take(tx, lot.id, taken);
+      lot.amount = tidy(lot.amount - taken);
+      const translated = convert(taken, lot.unit, ingredient.unit);
+      used.push({ ...lot, amount: translated, unit: ingredient.unit });
+      need = tidy(need - translated);
+    }
+  }
+  const remaining = spareCoverage(recipe, spareLots(tx), today);
+  const change = servingChange(recipe, count, before, used, [], today);
+  change.preview.after = remaining.portions;
+  change.preview.remaining = remaining.ingredients;
+  return change;
+}
+
+function servingChange(recipe, count, before, used, remaining, today) {
+  const warnings = [...new Set([
+    ...pastWarnings(used, today),
+    ...used.filter(lot => lot.place === 'freezer').map(lot => `${lot.name} is still marked frozen.`),
+  ])];
+  return {
+    label: `Used ${portionsWord(count)} of ${recipe.name}`,
+    preview: {
+      title: `Use ${portionsWord(count)} of ${recipe.name}?`,
+      before, after: before - count, usedUp: sumUp(used), warnings,
+      remaining: ingredientCoverage([...used, ...remaining.map(lot => ({ ...lot, amount: 0 }))], remaining, today),
     },
   };
 }
@@ -531,4 +642,4 @@ function correctSpare(tx, args, today) {
   };
 }
 
-export const ACTIONS = { saveRecipe, planBatches, putAway, cancelBatches, thaw, cook, eat, throwOut, setSpare };
+export const ACTIONS = { saveRecipe, planBatches, putAway, cancelBatches, thaw, cook, eat, useServings, throwOut, setSpare };

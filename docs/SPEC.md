@@ -75,7 +75,8 @@ Every change goes through `store.act(name, args, { who, rev? })`. It runs in one
 | `cancelBatches` | `{ recipeId, count }` | Removes on-the-way batches and their unbought ingredients. |
 | `thaw` | `{ recipeId }` | Moves one batch's frozen ingredients to the fridge. Good until today + 1 day to thaw + its fridge days. |
 | `cook` | `{ recipeId }` | Uses the ready batch that spoils first, preferring a thawed one. Its ingredients leave the fridge, and `servings` cooked portions appear, good for `cookedDays`. |
-| `eat` | `{ recipeId }` | Removes one cooked portion, oldest first. |
+| `eat` | `{ recipeId, count? }` | Removes cooked portions, oldest first. Defaults to one. |
+| `useServings` | `{ recipeId, count, source: 'batch' \| 'spares' }` | Records servings already used. For a planned batch, uses its reserved ingredients proportionally, in cooking order. For spares, uses within-date ingredients, earliest date first. The preview shows the servings and ingredients left. |
 | `throwOut` | `{ kind: 'batch' \| 'cooked' \| 'spare', recipeId?, stockId?, count? }` | Removes without eating. A thrown-out batch takes its ingredients with it. |
 | `setSpare` | `{ stockId?, name, amount, unit, place?, goodUntil?, keeps? }` | Adds or corrects a spare. Can't go below what meals have reserved. |
 | `undo`, `redo` | none | Reverse or repeat the last change, whoever made it. They work after a restart. A new change clears redo. |
@@ -135,7 +136,7 @@ An array of 16 strings, each 16 characters. `.` is transparent. The palette is i
 
 - `GET /` and static files from `public/`, with no path escapes
 - `GET /api/state`, `GET /api/palette`, `GET /api/health` → `{ ok: true, app: "snack-inventory" }`
-- `POST /api/preview/:action` and `POST /api/act/:action`, JSON body `{ args, rev }`. `rev` is required for `cook`, `eat`, `throwOut` and `cancelBatches`, so a double tap can't remove two. Stale → 409 with the fresh state. Errors are `{ error: { code, message }, state? }`.
+- `POST /api/preview/:action` and `POST /api/act/:action`, JSON body `{ args, rev }`. `rev` is required for `cook`, `eat`, `useServings`, `throwOut` and `cancelBatches`, so a double tap can't remove two. Stale → 409 with the fresh state. Errors are `{ error: { code, message }, state? }`.
 - `GET /api/events`: server-sent events that send `{ rev }` when anything changes, including changes from the MCP process (poll `PRAGMA data_version` about once a second), so the phone updates by itself.
 - There is no login by the user's choice. Still protect against other websites: accept POST only as `application/json`, reject a cross-site `Origin`, and reject `Host` values that aren't an IP address, `localhost`, a bare hostname or `*.local`.
 
@@ -143,9 +144,10 @@ An array of 16 strings, each 16 characters. `.` is transparent. The palette is i
 
 Phone first, and good on a laptop. Follow the mockups in `docs/plan.html` (slots, colours, fonts, light and dark), using the options the user chose.
 
-- **Home**: title, undo, redo, history; "On the way" with **Put away**; the grid, with empty slots; a link to Fridge details. Cooked portions show in the grid as "Cooked …" and look different from uncooked batches.
+- **Home** has the meal grid, “On the way,” fridge details, history, and saved recipes. Each saved recipe opens its ingredient list and shows how many complete batches its spares can cover. Cooked portions show in the grid as “Cooked …”.
 - **Meal**: date and what limits it, ingredients with places and dates, recipe link, steps. Batch: **Cook one**, and **Start thawing** when something is frozen. Cooked: **Eat one**. **Throw out** is present but quieter.
-- **Warning** (cook, eat, throw out): what will be used up, the count before and after, any warnings, then confirm or cancel. It uses `/api/preview`.
+- **Adjust servings left** shows how many servings and ingredients would remain. **Commit** saves the preview against the inventory revision it came from. For cooked servings, the ingredients were deducted when the batch was cooked.
+- **Warning** (cook, eat, throw out) shows what will be used up, the count before and after, and relevant warnings. It uses `/api/preview`.
 - **Put away**: each item with amount, place and date, all editable, plus "didn't come".
 - **Fridge details**: spares by place; add, correct or throw out.
 - **History**: who did what, undone entries marked, undo and redo.

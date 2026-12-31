@@ -64,6 +64,51 @@ test('two batches share one pack, and cooking one leaves the other whole', t => 
   assert.throws(() => store.act('eat', { recipeId: id }), { code: 'invalid' });
 });
 
+test('part of a reserved batch can be used without consuming the other servings or any spares', t => {
+  const { store, add, plan, way, spare, meal } = setup(t);
+  const recipeId = add(BURRITO);
+  plan(recipeId, 2);
+  store.act('putAway', { items: [{ stockId: way('Avocado').stockId, amount: 5 }] });
+  const args = { recipeId, source: 'batch', count: 3 };
+  const before = store.state();
+  const preview = store.preview('useServings', args);
+  assert.deepEqual([preview.before, preview.after], [8, 5]);
+  assert.deepEqual(preview.remaining.map(line => line.available), [1.25, 2.5]);
+  assert.deepEqual(store.state(), before);
+
+  store.act('useServings', args, { rev: preview.rev });
+  assert.throws(() => store.act('useServings', args, { rev: preview.rev }), { code: 'stale' });
+  assert.equal(spare('Avocado').amount, 1);
+  assert.equal(meal(`batch:${recipeId}`).servings, 1);
+  assert.equal(meal(`batch:${recipeId}`).portions, 5);
+  assert.deepEqual(meal(`batch:${recipeId}`).ingredients.map(line => line.amount), [0.25, 0.5]);
+  assert.equal(store.preview('cook', { recipeId }).gives.portions, 1);
+  store.act('undo');
+  assert.deepEqual(food(store.state()), food(before));
+});
+
+test('spare coverage combines compatible recipe quantities and excludes held and past-date food', t => {
+  const { store, add, plan } = setup(t);
+  const recipeId = add({ name: 'Beef patties', servings: 4, ingredients: [
+    { name: 'Ground beef', amount: 0.5, unit: 'lb' },
+    { name: 'Ground beef', amount: 8, unit: 'oz' },
+  ] });
+  store.act('setSpare', { name: 'Ground beef', amount: 3, unit: 'lb', goodUntil: '2027-01-05' });
+  plan(recipeId, 1);
+  store.act('setSpare', { name: 'Ground beef', amount: 2, unit: 'lb', goodUntil: '2026-12-28' });
+  const { portions, ingredients } = store.state().recipes[0].spares;
+  assert.equal(portions, 8);
+  assert.deepEqual(ingredients.map(line => [line.available, line.needed]), [[2, 1]]);
+  assert.deepEqual(ingredients[0].lots.map(lot => lot.goodUntil), ['2026-12-28', '2027-01-05']);
+  const args = { recipeId, source: 'spares', count: 7 };
+  const preview = store.preview('useServings', args);
+  assert.equal(preview.after, 1);
+  assert.equal(preview.remaining[0].available, 0.25);
+  store.act('useServings', args, { rev: preview.rev });
+  assert.equal(store.state().meals[0].coverage[0].available, 1);
+  assert.equal(store.state().recipes[0].spares.portions, 1);
+});
+
 test('planning reserves spares first, once each, across units, and skips past-date food', t => {
   const { store, clock, add, plan, spare } = setup(t);
   store.act('setSpare', { name: 'Ground beef', amount: 24, unit: 'oz', place: 'freezer' });

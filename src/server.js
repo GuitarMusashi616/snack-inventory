@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { PALETTE, StoreError, openStore } from './core/index.js';
 
 const PUBLIC = fileURLToPath(new URL('../public', import.meta.url));
-const NEEDS_REV = new Set(['cook', 'eat', 'throwOut', 'cancelBatches']);
+const NEEDS_REV = new Set(['cook', 'eat', 'useServings', 'throwOut', 'cancelBatches']);
 const STATUS = { stale: 409, not_found: 404, invalid: 400 };
 const MAX_BODY = 1_000_000;
 const TYPES = {

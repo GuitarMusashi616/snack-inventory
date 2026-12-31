@@ -1,6 +1,7 @@
 // The warning before anything is removed: what goes, what's left, then yes or no.
 import { act, app, preview } from './api.js';
 import { amount, count, day, h, plain } from './dom.js';
+import { ingredientRows } from './ingredients.js';
 import { busy, settle, sheet, toast } from './panels.js';
 
 const dialog = document.getElementById('warn');
@@ -42,6 +43,7 @@ const noButton = () => h('button', { type: 'button', class: 'btn', 'data-key': '
 
 /** Asks the server for up-to-date numbers, then shows them. */
 async function check(warning, focusKey) {
+  if (warning.pending) return;
   const asked = warning.asked = (warning.asked ?? 0) + 1;
   const yes = inside.querySelector('.go');
   if (yes) busy(yes, true);
@@ -51,7 +53,10 @@ async function check(warning, focusKey) {
   if (current !== warning || warning.asked !== asked) return;
   if (problem) drawProblem(warning, problem);
   else draw(warning, plan);
-  (inside.querySelector(`[data-key="${focusKey}"]:not(:disabled)`) ?? inside.querySelector('h2')).focus({ preventScroll: true });
+  const target = inside.querySelector(`[data-key="${focusKey}"]:not(:disabled)`)
+    ?? (focusKey && inside.querySelector('.stepper button:not(:disabled)'))
+    ?? inside.querySelector('h2');
+  target.focus({ preventScroll: true });
 }
 
 function drawProblem(warning, error) {
@@ -61,32 +66,49 @@ function drawProblem(warning, error) {
   ], [again, h('button', { type: 'button', class: 'btn', onclick: close }, 'Close')]));
 }
 
-function stepper(warning, max) {
-  const change = by => () => { warning.n += by; warning.note = ''; check(warning, by > 0 ? 'more' : 'fewer'); };
-  return h('div', { class: 'stepper', role: 'group', 'aria-label': 'How many' },
-    h('button', { type: 'button', class: 'btn', 'data-key': 'fewer', 'aria-label': 'One fewer', disabled: warning.n <= 1, onclick: change(-1) }, '−'),
-    h('output', {}, String(warning.n)),
-    h('button', { type: 'button', class: 'btn', 'data-key': 'more', 'aria-label': 'One more', disabled: warning.n >= max, onclick: change(1) }, '+'));
+function stepper(warning, max, after) {
+  const change = (by, key) => () => {
+    if (warning.pending || warning.n + by < 1 || warning.n + by > max) return;
+    warning.n += by;
+    warning.note = '';
+    check(warning, key);
+  };
+  const target = warning.servingsLeft;
+  const lower = target ? 'One fewer serving left' : 'One fewer';
+  const higher = target ? 'One more serving left' : 'One more';
+  return h('div', { class: 'stepper', role: 'group', 'aria-label': target ? 'Servings remaining' : 'How many' },
+    h('button', { type: 'button', class: 'btn', 'data-key': 'fewer', 'aria-label': lower,
+      disabled: target ? warning.n >= max : warning.n <= 1, onclick: change(target ? 1 : -1, 'fewer') }, '−'),
+    h('output', { 'aria-live': 'polite' }, String(target ? after : warning.n)),
+    h('button', { type: 'button', class: 'btn', 'data-key': 'more', 'aria-label': higher,
+      disabled: target ? warning.n <= 1 : warning.n >= max, onclick: change(target ? -1 : 1, 'more') }, '+'));
 }
 
 function draw(warning, plan) {
-  const { title, usedUp, before, after, gives, warnings, rev } = plan;
-  const yes = h('button', { type: 'button', class: 'btn go', onclick: () => confirm(warning, yes, rev) }, warning.yes(warning.n));
-  inside.replaceChildren(...sheet('warn', title, [
+  const { title, usedUp, before, after, gives, warnings, rev, remaining } = plan;
+  const yes = h('button', { type: 'button', class: 'btn go', onclick: () => confirm(warning, yes, rev) },
+    warning.servingsLeft ? 'Commit' : warning.yes(warning.n));
+  const scroll = inside.querySelector('.sheet-body')?.scrollTop ?? 0;
+  inside.replaceChildren(...sheet('warn', warning.servingsLeft ? 'Adjust servings left' : title, [
     warning.note && h('p', { class: 'notice', role: 'alert' }, warning.note),
-    warning.many && before > 1 && stepper(warning, before),
+    warning.servingsLeft && h('h3', {}, 'Servings remaining'),
+    (warning.servingsLeft || (warning.many && before > 1)) && stepper(warning, before, after),
     warnings.map(text => h('p', { class: 'warnbox' }, text)),
     usedUp.length > 0 && h('div', {},
       h('p', { class: 'warnbox' }, warning.heading),
       h('ul', { class: 'lines' }, usedUp.map(line => h('li', {}, h('span', {}, line.name), h('span', {}, amount(line.amount, line.unit)))))),
     h('p', {}, warning.left(before, after)),
+    remaining?.length > 0 && h('section', {}, h('h3', {}, 'Ingredients remaining'), ingredientRows(remaining, { compare: false })),
     gives && h('p', {}, `You'll get ${count(gives.portions, 'cooked portion')}, good until ${day(gives.goodUntil, app.state.today)}.`),
   ], [yes, noButton()]));
+  inside.querySelector('.sheet-body').scrollTop = scroll;
   settle(...inside.querySelectorAll('.sheet-foot button'));
 }
 
 /** `rev` is the version the numbers on screen came from. If the fridge has moved on, they're shown again. */
 async function confirm(warning, yes, rev) {
+  if (warning.pending) return;
+  warning.pending = true;
   busy(yes, true);
   try {
     const result = await act(warning.action, warning.args(warning.n), rev);
@@ -94,6 +116,7 @@ async function confirm(warning, yes, rev) {
     warning.done?.();
     toast(result.label, { undo: result.rev });
   } catch (error) {
+    warning.pending = false;
     if (current !== warning) return;
     if (error.code === 'stale') {
       warning.note = warning.unsure

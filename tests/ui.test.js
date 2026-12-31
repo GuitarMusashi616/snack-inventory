@@ -133,6 +133,33 @@ test('a warning that is out of date is shown again with new numbers', async t =>
   assert.equal(countOf('Toast'), 1);
 });
 
+test('a saved recipe shows ingredient coverage and previews serving adjustments until Commit', async t => {
+  const { store, page, open, button, warning, panel } = await setup(t, { now: () => new Date(2026, 11, 29, 12) });
+  store.act('saveRecipe', { ...TOAST, servings: 4, ingredients: [{ name: 'Bread', amount: 4, unit: 'slice' }] });
+  store.act('setSpare', { name: 'Bread', amount: 8, unit: 'slice', goodUntil: '2027-01-03' });
+  await open();
+  await button('Toast').click();
+  await panel.getByText('2 batches from spare ingredients').waitFor();
+  await panel.getByText('8/4 slices').waitFor();
+  assert.match(await panel.locator('.ingredient-lines').innerText(), /Until Jan\s+3/);
+
+  await button('Adjust servings left').click();
+  await warning.getByText('8 servings now · 7 servings after committing').waitFor();
+  await button('One fewer serving left', warning).click();
+  await warning.getByText('8 servings now · 6 servings after committing').waitFor();
+  await button('One fewer serving left', warning).click();
+  await warning.getByText('8 servings now · 5 servings after committing').waitFor();
+  assert.equal(store.state().spares[0].amount, 8);
+  await button('Cancel', warning).click();
+  await warning.waitFor({ state: 'hidden' });
+  assert.equal(store.state().spares[0].amount, 8);
+
+  await button('Adjust servings left').click();
+  await button('Commit', warning).click();
+  await panel.getByText('7/4 slices').waitFor();
+  assert.equal(store.state().spares[0].amount, 7);
+});
+
 test('a double tap removes only one', async t => {
   const { page, open, button, meal, stocked, toast, countOf } = await setup(t);
   stocked(TOAST, 3);

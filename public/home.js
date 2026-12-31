@@ -47,13 +47,23 @@ function wayStrip({ meals, items }, open) {
       h('h2', { id: 'way-title' }, 'On the way'),
       h('p', {}, meals.length ? meals.map(meal => `${meal.name} ×${meal.count}`).join(', ') : listed(items.map(item => item.name))),
       h('button', { type: 'button', class: 'link', 'data-key': 'way', onclick: open.way }, 'See the list')),
-    h('button', { type: 'button', class: 'btn', 'data-key': 'put', onclick: open.putAway }, 'Put away'));
+    !app.readOnly && h('button', { type: 'button', class: 'btn', 'data-key': 'put', onclick: open.putAway }, 'Put away'));
 }
 
 function emptyText({ meals, items }) {
+  if (app.readOnly) return h('p', { class: 'hint' }, 'No meals are ready to cook.');
   return meals.length || items.length
     ? h('p', { class: 'hint' }, 'Nothing to cook yet. Put your groceries away when they arrive.')
     : h('p', { class: 'hint' }, 'No meals yet. Ask Claude to plan some, like “5 batches of this burrito”, and paste the recipe link.');
+}
+
+function savedRecipes(recipes, open) {
+  if (!recipes.length) return null;
+  return h('section', { class: 'saved-recipes', 'aria-labelledby': 'saved-recipes-title' },
+    h('h2', { id: 'saved-recipes-title' }, 'Saved recipes'),
+    h('ul', { class: 'lines actions' }, recipes.map(recipe => h('li', {},
+      h('button', { type: 'button', class: 'link', 'data-key': `recipe:${recipe.id}`, onclick: () => open.recipe(recipe.id) }, recipe.name),
+      h('span', {}, batches(Math.floor(recipe.spares.portions / recipe.servings)))))));
 }
 
 function toolButtons({ canUndo, canRedo }, open) {
@@ -68,19 +78,22 @@ function toolButtons({ canUndo, canRedo }, open) {
 }
 
 export function drawHome(open) {
-  const text = app.online ? '' : "Can't reach your fridge. Trying again…";
-  if (offline.textContent !== text) offline.textContent = text;
   const { state } = app;
+  const text = app.readOnly
+    ? (state ? `Read-only inventory snapshot · ${state.today}` : 'The inventory snapshot could not be loaded.')
+    : (app.online ? '' : "Can't reach your fridge. Trying again…");
+  if (offline.textContent !== text) offline.textContent = text;
   if (!state || home.drawn === state) return;
   home.drawn = state;
 
   const key = document.activeElement?.dataset.key;
   const lost = home.contains(document.activeElement) || tools.contains(document.activeElement);
   const grid = h('ul', { class: 'slots' }, state.meals.map(meal => cell(meal, open)));
-  tools.replaceChildren(...toolButtons(state, open));
+  tools.replaceChildren(...(app.readOnly ? [] : toolButtons(state, open)));
   home.replaceChildren(...[
     wayStrip(state.onTheWay, open),
-    h('section', { class: 'meals', 'aria-label': 'Meals' }, !state.meals.length && emptyText(state.onTheWay), grid),
+    h('section', { class: 'meals', 'aria-label': 'Meals' },
+      !state.meals.length && emptyText(state.onTheWay), grid, savedRecipes(state.recipes, open)),
     h('button', { type: 'button', class: 'link details-link', 'data-key': 'details', onclick: open.details }, 'Fridge details'),
     state.history.length > 0 && h('section', { class: 'recent', 'aria-labelledby': 'recent-title' },
       h('h2', { id: 'recent-title' }, 'Latest changes'),

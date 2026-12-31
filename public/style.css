@@ -56,6 +56,7 @@ button:disabled { opacity: .4; cursor: default; }
 .tool { width: 46px; padding: 0; display: grid; place-items: center; }
 .line-icon { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 #offline:not(:empty) { max-width: 1280px; margin: 0 auto; background: var(--soon-wash); color: var(--soon); font-weight: 600; padding: 10px var(--right) 10px var(--left); }
+[data-read-only] #offline:not(:empty) { background: var(--accent-wash); color: var(--fg); }
 
 /* ---------- home ---------- */
 #home { max-width: 1280px; margin: 0 auto; padding: 8px var(--right) calc(100px + var(--bottom)) var(--left); display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-content: start; }
@@ -66,6 +67,9 @@ button:disabled { opacity: .4; cursor: default; }
 .way .link { font-size: .94rem; }
 .way .btn { flex: none; margin-bottom: 8px; }
 .meals { display: grid; gap: 16px; }
+.saved-recipes h2 { font-size: 1rem; }
+.saved-recipes .link { text-align: left; }
+.ingredient-lines small { margin-top: 4px; }
 .slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 12px; align-items: start; }
 .slotbtn { display: block; width: 100%; padding: 0; border: 0; background: none; text-align: left; }
 .slot { position: relative; aspect-ratio: 1; background: var(--slot); border: 3px solid; border-color: var(--slot-lo) var(--slot-hi) var(--slot-hi) var(--slot-lo); display: grid; place-items: center; }
@@ -87,7 +91,7 @@ button:disabled { opacity: .4; cursor: default; }
 
 /* Rows with something on the left and a short answer on the right. */
 .lines li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
-.lines li > :last-child { color: var(--muted); text-align: right; flex: none; max-width: 50%; }
+.lines li > :last-child:not(:only-child) { color: var(--muted); text-align: right; flex: none; max-width: 50%; }
 .lines li.limiting > :last-child { color: var(--soon); font-weight: 650; }
 .undone > :first-child { text-decoration: line-through; color: var(--muted); }
 

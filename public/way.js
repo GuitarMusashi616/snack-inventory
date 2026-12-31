@@ -19,11 +19,11 @@ export function openWay() {
     return sheet('panel', 'On the way', [
       h('ul', { class: 'lines actions' }, meals.map(meal => h('li', {},
         h('span', {}, h('b', {}, meal.name), ` ×${meal.count}`),
-        h('button', { type: 'button', class: 'link quiet', 'data-key': `cancel:${meal.recipeId}`, 'aria-label': `Cancel ${meal.name}`, onclick: () => cancelMeal(meal) }, 'Cancel')))),
+        !app.readOnly && h('button', { type: 'button', class: 'link quiet', 'data-key': `cancel:${meal.recipeId}`, 'aria-label': `Cancel ${meal.name}`, onclick: () => cancelMeal(meal) }, 'Cancel')))),
       items.length > 0 && h('div', {}, h('h3', {}, 'Still to come'),
         h('ul', { class: 'lines' }, items.map(item => h('li', {}, h('span', {}, item.name), h('span', {}, amount(item.amount, item.unit)))))),
       held.length > 0 && h('div', {}, h('h3', {}, 'Already here'), heldRows(held)),
-    ], [items.length > 0 && h('button', { type: 'button', class: 'btn go', 'data-key': 'put-away', onclick: openPutAway }, 'Put away'), closeButton()]);
+    ], [!app.readOnly && items.length > 0 && h('button', { type: 'button', class: 'btn go', 'data-key': 'put-away', onclick: openPutAway }, 'Put away'), closeButton()]);
   });
 }
 

@@ -2,7 +2,8 @@
 const RETRY_MS = 2500;
 const TIMEOUT_MS = 8000;
 
-export const app = { state: null, palette: null, online: true };
+const readOnly = document.documentElement.hasAttribute('data-read-only');
+export const app = { state: null, palette: null, online: true, readOnly };
 const listeners = new Set();
 /** fn() runs whenever the fridge or the connection changes. */
 export const onChange = fn => listeners.add(fn);
@@ -16,6 +17,7 @@ export class ApiError extends Error {
 }
 
 async function call(path, body) {
+  if (readOnly && body) throw new ApiError('read_only', 'This inventory snapshot is read-only.');
   let res;
   let data;
   try {
@@ -48,6 +50,15 @@ function accept({ rev, today, meals, onTheWay, spares, recipes, history, canUndo
 
 /** Gets the latest fridge. Returns false when the server can't be reached. */
 export async function load() {
+  if (readOnly) {
+    try {
+      const { state, palette } = await call('./inventory.json');
+      app.palette = palette;
+      app.online = true;
+      accept(state);
+      return true;
+    } catch { return false; }
+  }
   const before = accepted;
   try {
     app.palette ??= await call('/api/palette');
@@ -82,8 +93,10 @@ function listen() {
 
 function lost() {
   if (app.online) { app.online = false; tell(); }
-  clearTimeout(retry);
-  retry = setTimeout(refresh, RETRY_MS);
+  if (!readOnly) {
+    clearTimeout(retry);
+    retry = setTimeout(refresh, RETRY_MS);
+  }
 }
 
 async function refresh() {
@@ -91,6 +104,10 @@ async function refresh() {
 }
 
 export function start() {
+  if (readOnly) {
+    load();
+    return;
+  }
   refresh();
   addEventListener('online', refresh);
   addEventListener('pageshow', event => { if (event.persisted) refresh(); });
